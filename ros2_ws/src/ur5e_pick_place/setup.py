@@ -28,7 +28,7 @@ setup(
         'console_scripts': [
             'vision_publisher_node = ur5e_pick_place.vision_publisher_node:main',
             'gripper_iodd_node = ur5e_pick_place.gripper_iodd_node:main',
-            # 'pick_place_node = ur5e_pick_place.pick_place_node:main',
+            'pick_place_node = ur5e_pick_place.pick_place_node:main',
         ],
     },
 )
