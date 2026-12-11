@@ -1,0 +1,12 @@
+gripper_iodd_node:
+  ros__parameters:
+    iodd_file: ""  # Empty defaults to config/iodd/TwoGrip-TG200-IODD1.1.xml
+    simulation_mode: true
+    settling_delay_sec: 0.4
+    command_timeout_sec: 3.0
+    cyclic_rate_hz: 10.0
+    sim_part_present: true
+    force_empty_grasp: false
+    mqtt_broker: "mosquitto"
+    mqtt_port: 1883
+    mqtt_client_id: "ur5e_gripper_iodd_node"

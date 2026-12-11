@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SYNTHETIC TEST FIXTURE ONLY: Used solely to test dynamic IODD 1.1 XML parsing.
+     This is NOT the real TwoGrip-TG200-IODD1.1.xml device file. -->
+<IODevice xmlns="http://www.io-link.com/IODD/2010/10"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <ProfileBody>
+    <DeviceIdentity vendorId="9999" deviceId="999001" vendorName="SyntheticTestVendor">
+      <DeviceName textId="TI_DeviceName"/>
+    </DeviceIdentity>
+    <DeviceFunction>
+      <DatatypeCollection>
+        <Datatype id="DT_Force" xsi:type="UIntegerT" bitLength="8">
+          <ValueRange lowerValue="10" upperValue="100"/>
+        </Datatype>
+      </DatatypeCollection>
+      <VariableCollection>
+        <Variable id="V_GrippingForce" index="64" accessRights="rw" defaultValue="50">
+          <DatatypeRef datatypeId="DT_Force"/>
+          <Name textId="TI_GrippingForce"/>
+        </Variable>
+        <Variable id="V_CycleCounter" index="65" accessRights="ro" defaultValue="0">
+          <Datatype xsi:type="UIntegerT" bitLength="32"/>
+          <Name textId="TI_CycleCounter"/>
+        </Variable>
+        <Variable id="V_RecordParam" index="70" accessRights="rw">
+          <Datatype xsi:type="RecordT" bitLength="16">
+            <RecordItem subindex="1" bitOffset="0" defaultValue="true">
+              <SimpleDatatype xsi:type="BooleanT"/>
+              <Name textId="TI_RecFlag"/>
+            </RecordItem>
+            <RecordItem subindex="2" bitOffset="8" defaultValue="25">
+              <SimpleDatatype xsi:type="UIntegerT" bitLength="8">
+                <ValueRange lowerValue="0" upperValue="50"/>
+              </SimpleDatatype>
+              <Name textId="TI_RecThreshold"/>
+            </RecordItem>
+          </Datatype>
+          <Name textId="TI_RecordParam"/>
+        </Variable>
+      </VariableCollection>
+      <ProcessDataCollection>
+        <ProcessData id="PD_Synthetic">
+          <ProcessDataIn id="PD_In" bitLength="16">
+            <Datatype xsi:type="RecordT" bitLength="16">
+              <RecordItem subindex="1" bitOffset="0">
+                <SimpleDatatype xsi:type="BooleanT"/>
+                <Name textId="TI_PD_Closed"/>
+              </RecordItem>
+              <RecordItem subindex="2" bitOffset="1">
+                <SimpleDatatype xsi:type="BooleanT"/>
+                <Name textId="TI_PD_Gripped"/>
+              </RecordItem>
+              <RecordItem subindex="3" bitOffset="8">
+                <SimpleDatatype xsi:type="UIntegerT" bitLength="8"/>
+                <Name textId="TI_PD_ForceFeedback"/>
+              </RecordItem>
+            </Datatype>
+          </ProcessDataIn>
+          <ProcessDataOut id="PD_Out" bitLength="16">
+            <Datatype xsi:type="RecordT" bitLength="16">
+              <RecordItem subindex="1" bitOffset="0">
+                <SimpleDatatype xsi:type="BooleanT"/>
+                <Name textId="TI_PD_OpenCmd"/>
+              </RecordItem>
+              <RecordItem subindex="2" bitOffset="1">
+                <SimpleDatatype xsi:type="BooleanT"/>
+                <Name textId="TI_PD_CloseCmd"/>
+              </RecordItem>
+              <RecordItem subindex="3" bitOffset="8">
+                <SimpleDatatype xsi:type="UIntegerT" bitLength="8"/>
+                <Name textId="TI_PD_TargetForce"/>
+              </RecordItem>
+            </Datatype>
+          </ProcessDataOut>
+        </ProcessData>
+      </ProcessDataCollection>
+    </DeviceFunction>
+  </ProfileBody>
+  <ExternalTextCollection>
+    <PrimaryLanguage xml:lang="en">
+      <Text id="TI_DeviceName" value="Synthetic Test Gripper Fixture"/>
+      <Text id="TI_GrippingForce" value="GrippingForce"/>
+      <Text id="TI_CycleCounter" value="CycleCounter"/>
+      <Text id="TI_RecordParam" value="SyntheticRecord"/>
+      <Text id="TI_RecFlag" value="EnableFlag"/>
+      <Text id="TI_RecThreshold" value="Threshold"/>
+      <Text id="TI_PD_Closed" value="GripperClosed"/>
+      <Text id="TI_PD_Gripped" value="PartGripped"/>
+      <Text id="TI_PD_ForceFeedback" value="ForceFeedback"/>
+      <Text id="TI_PD_OpenCmd" value="OpenCmd"/>
+      <Text id="TI_PD_CloseCmd" value="CloseCmd"/>
+      <Text id="TI_PD_TargetForce" value="TargetForce"/>
+    </PrimaryLanguage>
+  </ExternalTextCollection>
+</IODevice>
