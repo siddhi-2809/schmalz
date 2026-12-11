@@ -1,0 +1,11 @@
+.git
+.gitignore
+ros2_ws/build
+ros2_ws/install
+ros2_ws/log
+mosquitto/data
+mosquitto/log
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+docs

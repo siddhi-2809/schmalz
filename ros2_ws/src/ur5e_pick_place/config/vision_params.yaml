@@ -1,0 +1,25 @@
+vision_publisher_node:
+  ros__parameters:
+    publish_rate_hz: 2.0
+    scenario: "all"  # Options: all, valid, low_confidence, invalid, out_of_workspace
+    confidence_threshold: 0.70
+    camera_frame_id: "camera_color_optical_frame"
+    base_frame_id: "base_link"
+    publish_static_camera_tf: true
+    camera_tf:
+      x: 0.50
+      y: 0.00
+      z: 1.10
+      qx: 1.0
+      qy: 0.0
+      qz: 0.0
+      qw: 0.0
+    workspace_bounds:
+      x_min: 0.15
+      x_max: 0.80
+      y_min: -0.55
+      y_max: 0.55
+      z_min: 0.02
+      z_max: 0.60
+      r_min: 0.18
+      r_max: 0.82

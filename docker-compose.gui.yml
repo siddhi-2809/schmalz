@@ -1,0 +1,10 @@
+# Optional GUI override for Linux / WSLg X11 hosts:
+#   docker compose -f docker-compose.yml -f docker-compose.gui.yml up --build
+services:
+  ros2_app:
+    environment:
+      - HEADLESS=false
+      - DISPLAY=${DISPLAY:-:0}
+      - QT_X11_NO_MITSHM=1
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw

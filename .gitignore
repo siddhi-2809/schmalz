@@ -1,0 +1,21 @@
+# ROS 2 colcon artifacts
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Mosquitto runtime data & logs
+mosquitto/data/
+mosquitto/log/
+
+# IDE / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
