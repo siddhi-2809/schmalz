@@ -1,0 +1,146 @@
+﻿commit 7c636493502c7b91dfb0d860e720d55510199ee2
+Author: siddhi <siddhishendge280@example.com>
+Date:   Sun Dec 13 15:12:57 2026 +0530
+
+    docs: declare additional files, update README and test reports
+
+ .gitignore             |  3 +++
+ README.md              | 33 +++++++++++++++++++++++++++------
+ docs/testing_report.md | 16 +++++++++-------
+ 3 files changed, 39 insertions(+), 13 deletions(-)
+
+commit c897ca0c099f29b985070b723658d4b637956b95
+Author: siddhi <siddhishendge280@example.com>
+Date:   Sun Dec 13 15:12:56 2026 +0530
+
+    feat(gripper): add synthetic IODD fallback and dynamic ProcessData pack/unpack
+
+ ros2_ws/src/ur5e_pick_place/setup.py               |  1 +
+ .../src/ur5e_pick_place/test/test_gripper_core.py  | 24 +++++++++
+ .../ur5e_pick_place/test/test_gripper_node_ros.py  | 10 ++++
+ .../ur5e_pick_place/gripper_core.py                | 58 ++++++++++++++++++---
+ .../ur5e_pick_place/gripper_iodd_node.py           | 60 +++++++++++++++++++---
+ 5 files changed, 141 insertions(+), 12 deletions(-)
+
+commit ceada3a8d62aec77ea3eb2bc8c783e6aaf3464a8
+Author: siddhi <siddhishendge280@example.com>
+Date:   Sun Dec 13 13:51:08 2026 +0530
+
+    docs: export git commit history
+
+ git_commit_history.txt | 113 +++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 113 insertions(+)
+
+commit db0b919d46e8f90e7d3f7e1e925b4a15a9e8a462
+Author: siddhi <siddhishendge280@example.com>
+Date:   Sun Dec 13 13:50:43 2026 +0530
+
+    docs: update README, compatibility/testing reports, and live simulation verification
+
+ .gitignore                                  |  12 +-
+ README.md                                   | 257 +++++++++++++++++++---------
+ docs/dependency_compatibility_report.md     |  61 +++----
+ docs/live_simulation_verification_report.md |  77 +++++++++
+ docs/mqtt_protocol.md                       | 103 +++++++++++
+ docs/system_architecture.md                 |  71 ++++++++
+ docs/testing_report.md                      |  46 +++++
+ 7 files changed, 508 insertions(+), 119 deletions(-)
+
+commit 0cdf8eeaa7c0e141fe945d9ed311e4673d2e8426
+Author: siddhi <siddhishendge280@example.com>
+Date:   Sun Dec 13 13:50:42 2026 +0530
+
+    feat(integration): integrate pick_place launch, MoveIt IK/workbench fixes, and ROS 2 tests
+
+ docker-compose.gui.yml                             |   3 +-
+ docker-compose.yml                                 |   6 +-
+ docker/Dockerfile                                  |   2 +
+ .../ur5e_pick_place/config/pick_place_params.yaml  |   4 +-
+ .../ur5e_pick_place/launch/pick_place.launch.py    | 149 +++++++++++++++++++++
+ .../src/ur5e_pick_place/launch/vision.launch.py    |   3 +-
+ ros2_ws/src/ur5e_pick_place/package.xml            |   6 +
+ ros2_ws/src/ur5e_pick_place/setup.py               |   2 +
+ .../ur5e_pick_place/test/test_gripper_node_ros.py  |   3 +-
+ .../ur5e_pick_place/test/test_pick_place_core.py   |   3 +-
+ .../test/test_pick_place_node_ros.py               |  20 ++-
+ .../ur5e_pick_place/test/test_vision_node_ros.py   |   2 +-
+ .../ur5e_pick_place/gripper_iodd_node.py           |  12 +-
+ .../ur5e_pick_place/pick_place_core.py             |  16 ++-
+ .../ur5e_pick_place/pick_place_node.py             | 116 ++++++++++++----
+ .../ur5e_pick_place/vision_publisher_node.py       |   3 +
+ 16 files changed, 306 insertions(+), 44 deletions(-)
+
+commit 1b167a524afd505856881129160686fc5c63e4a8
+Author: siddhi <siddhishendge280@example.com>
+Date:   Sun Dec 13 13:50:41 2026 +0530
+
+    feat(sim): add UR5e Gazebo workcell SDF, gripper/camera Xacro, and asset tests
+
+ .../ur5e_pick_place/test/test_workcell_assets.py   |  66 ++++++++
+ .../ur5e_pick_place/urdf/ur5e_workcell.urdf.xacro  |  74 +++++++++
+ .../ur5e_pick_place/worlds/pick_place_workcell.sdf | 185 +++++++++++++++++++++
+ 3 files changed, 325 insertions(+)
+
+commit b46e342b2f16478b18b101fbce32983b3eb2d437
+Author: siddhi <siddhishendge280@example.com>
+Date:   Fri Dec 11 20:35:00 2026 +0530
+
+    feat(controller): implement 15-step pick_place_node with MoveIt 2 IK, retry, and safety guards
+
+ .../ur5e_pick_place/config/pick_place_params.yaml  |  29 +
+ ros2_ws/src/ur5e_pick_place/package.xml            |   2 +
+ ros2_ws/src/ur5e_pick_place/setup.py               |   2 +-
+ .../ur5e_pick_place/test/test_pick_place_core.py   | 126 ++++
+ .../test/test_pick_place_node_ros.py               | 257 +++++++
+ .../ur5e_pick_place/pick_place_core.py             | 232 +++++++
+ .../ur5e_pick_place/pick_place_node.py             | 757 +++++++++++++++++++++
+ 7 files changed, 1404 insertions(+), 1 deletion(-)
+
+commit 2d03c93d5414c0d7b323962f7405608628375787
+Author: siddhi <siddhishendge280@example.com>
+Date:   Fri Dec 11 20:26:57 2026 +0530
+
+    feat(gripper): add dynamic IODD 1.1 parser, gripper state machine, and Mosquitto MQTT node
+
+ .../src/ur5e_pick_place/config/gripper_params.yaml |  12 +
+ ros2_ws/src/ur5e_pick_place/setup.py               |   3 +-
+ .../test/fixtures/synthetic_iodd_fixture.xml       |  95 ++++
+ .../src/ur5e_pick_place/test/test_gripper_core.py  | 142 ++++++
+ .../ur5e_pick_place/test/test_gripper_node_ros.py  | 192 ++++++++
+ .../src/ur5e_pick_place/test/test_iodd_parser.py   |  75 +++
+ .../ur5e_pick_place/gripper_core.py                | 448 ++++++++++++++++++
+ .../ur5e_pick_place/gripper_iodd_node.py           | 416 +++++++++++++++++
+ .../ur5e_pick_place/ur5e_pick_place/iodd_parser.py | 509 +++++++++++++++++++++
+ 9 files changed, 1890 insertions(+), 2 deletions(-)
+
+commit faebe8f56cca55497a726507fcab00e056c7f04f
+Author: siddhi <siddhishendge280@example.com>
+Date:   Fri Dec 11 20:22:51 2026 +0530
+
+    chore: initialize project structure, Docker environment, and verified vision module
+
+ .dockerignore                                      |  11 +
+ .gitattributes                                     |   7 +
+ .gitignore                                         |  21 ++
+ README.md                                          | 110 ++++++
+ docker-compose.gui.yml                             |  10 +
+ docker-compose.yml                                 |  40 ++
+ docker/Dockerfile                                  |  44 +++
+ docker/entrypoint.sh                               |  10 +
+ docs/dependency_compatibility_report.md            |  43 +++
+ mosquitto/config/mosquitto.conf                    |   5 +
+ ros2_ws/src/ur5e_pick_place/config/iodd/README.md  |   5 +
+ .../src/ur5e_pick_place/config/vision_params.yaml  |  25 ++
+ ros2_ws/src/ur5e_pick_place/launch/.gitkeep        |   1 +
+ .../src/ur5e_pick_place/launch/vision.launch.py    |  48 +++
+ ros2_ws/src/ur5e_pick_place/package.xml            |  34 ++
+ .../src/ur5e_pick_place/resource/ur5e_pick_place   |   1 +
+ ros2_ws/src/ur5e_pick_place/setup.cfg              |   4 +
+ ros2_ws/src/ur5e_pick_place/setup.py               |  35 ++
+ ros2_ws/src/ur5e_pick_place/test/.gitkeep          |   1 +
+ .../src/ur5e_pick_place/test/test_vision_core.py   | 149 ++++++++
+ .../ur5e_pick_place/test/test_vision_node_ros.py   | 127 +++++++
+ .../ur5e_pick_place/ur5e_pick_place/__init__.py    |   1 +
+ .../ur5e_pick_place/ur5e_pick_place/vision_core.py | 224 ++++++++++++
+ .../ur5e_pick_place/vision_publisher_node.py       | 403 +++++++++++++++++++++
+ 24 files changed, 1359 insertions(+)
