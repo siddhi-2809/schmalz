@@ -32,7 +32,8 @@ class TestPickPlaceCore(unittest.TestCase):
         self.assertAlmostEqual(pre.x, 0.50)
         self.assertAlmostEqual(pre.y, 0.15)
         self.assertAlmostEqual(pre.z, 0.41)
-        self.assertAlmostEqual(pre.qx, 1.0)
+        self.assertAlmostEqual(pre.qx, -0.70710678)
+        self.assertAlmostEqual(pre.qy, 0.70710678)
 
     def test_validation_rejects_low_confidence_invalid_and_out_of_workspace(self) -> None:
         core = PickPlaceControllerCore(PickPlaceConfig(confidence_threshold=0.70))

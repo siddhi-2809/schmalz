@@ -41,12 +41,13 @@ def test_gripper_iodd_node_mqtt_and_ros_integration():
     broker = os.environ.get('MQTT_BROKER', 'mosquitto')
     port = int(os.environ.get('MQTT_PORT', '1883'))
 
-    rclpy.init()
+    rclpy.init(domain_id=43)
     node = GripperIODDNode(
         parameter_overrides=[
             Parameter('iodd_file', Parameter.Type.STRING, str(FIXTURE_PATH)),
             Parameter('simulation_mode', Parameter.Type.BOOL, True),
             Parameter('settling_delay_sec', Parameter.Type.DOUBLE, 0.15),
+            Parameter('mqtt_client_id', Parameter.Type.STRING, f'test_gripper_{os.getpid()}'),
         ]
     )
 

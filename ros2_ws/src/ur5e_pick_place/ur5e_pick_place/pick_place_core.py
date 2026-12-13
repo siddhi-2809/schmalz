@@ -84,16 +84,18 @@ def compute_tool0_pose(
 ) -> PoseData:
     """Compute tool0 target pose in base_link for a top-down grasp.
 
-    In UR5e tool0, +Z points out of the flange (straight down when oriented
-    with R_x(pi)). To place gripper_tcp at object_base_pose.z + vertical_offset,
-    tool0 sits higher along base_link +Z by (tcp_offset_z_m + vertical_offset_m).
+    In UR5e tool0, +Z points straight down toward the workbench when tool0
+    orientation is (-sqrt(2)/2, sqrt(2)/2, 0, 0) in base_link (verified via FK
+    at the elbow-up HOME pose). To place gripper_tcp at
+    object_base_pose.z + vertical_offset, tool0 sits higher along base_link +Z
+    by (tcp_offset_z_m + vertical_offset_m).
     """
     return PoseData(
         x=object_base_pose.x,
         y=object_base_pose.y,
         z=object_base_pose.z + tcp_offset_z_m + vertical_offset_m,
-        qx=1.0,
-        qy=0.0,
+        qx=-0.70710678,
+        qy=0.70710678,
         qz=0.0,
         qw=0.0,
     )
@@ -210,8 +212,8 @@ class PickPlaceControllerCore:
             return 'ABORT', 'MQTT broker disconnected during grip verification'
         if feedback.state == 'ERROR':
             return 'ABORT', f'Gripper error during grasp: {feedback.last_error}'
-        if feedback.state == 'CLOSING':
-            return 'WAIT', 'Gripper still closing'
+        if feedback.state in ('IDLE', 'OPENING', 'CLOSING'):
+            return 'WAIT', f'Waiting for gripper to finish closing (state={feedback.state})'
 
         if feedback.gripper_closed == 1 and feedback.part_gripped == 1:
             return 'LIFT', 'Grip verified (GripperClosed=1, PartGripped=1)'

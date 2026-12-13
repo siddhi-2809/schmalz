@@ -10,9 +10,11 @@ pick_place_node:
     lift_distance_m: 0.15
     tcp_offset_z_m: 0.14
     max_grasp_retries: 1
-    motion_timeout_sec: 30.0
+    motion_timeout_sec: 60.0
     gripper_timeout_sec: 5.0
     settling_delay_sec: 0.3
+    velocity_scaling: 0.18
+    acceleration_scaling: 0.15
     publish_workbench_collision: true
     place_pose:
       x: 0.35

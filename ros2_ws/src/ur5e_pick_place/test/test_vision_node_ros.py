@@ -24,7 +24,7 @@ def _spin_until(node, executor, predicate, timeout_sec: float = 5.0) -> bool:
 
 
 def test_vision_publisher_node_tf_and_scenarios():
-    rclpy.init()
+    rclpy.init(domain_id=42)
     node = VisionPublisherNode()
     probe = rclpy.create_node('vision_test_probe')
     executor = rclpy.executors.SingleThreadedExecutor()

@@ -10,6 +10,7 @@ from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
 
+
 def generate_launch_description() -> LaunchDescription:
     pkg_share = get_package_share_directory('ur5e_pick_place')
     default_params = os.path.join(pkg_share, 'config', 'vision_params.yaml')
@@ -24,7 +25,7 @@ def generate_launch_description() -> LaunchDescription:
         default_value='0.70',
         description='Minimum detection confidence in [0.0, 1.0]',
     )
-
+    #condition for the vision to work in simulat
     vision_node = Node(
         package='ur5e_pick_place',
         executable='vision_publisher_node',

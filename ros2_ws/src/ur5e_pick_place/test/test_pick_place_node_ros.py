@@ -1,6 +1,7 @@
 """ROS 2 integration tests for pick_place_node covering nominal, retry, and failure paths."""
 
 import json
+import os
 from pathlib import Path
 import threading
 import time
@@ -87,7 +88,7 @@ class _MockMoveItHarness(Node):
 
 def _run_stack_test(callback):
     if not rclpy.ok():
-        rclpy.init()
+        rclpy.init(domain_id=44)
     vision = None
     gripper = None
     moveit = None
@@ -105,6 +106,7 @@ def _run_stack_test(callback):
                 Parameter('simulation_mode', Parameter.Type.BOOL, True),
                 Parameter('settling_delay_sec', Parameter.Type.DOUBLE, 0.08),
                 Parameter('cyclic_rate_hz', Parameter.Type.DOUBLE, 25.0),
+                Parameter('mqtt_client_id', Parameter.Type.STRING, f'test_pp_gripper_{os.getpid()}'),
             ]
         )
         moveit = _MockMoveItHarness()
@@ -115,6 +117,7 @@ def _run_stack_test(callback):
                 Parameter('gripper_timeout_sec', Parameter.Type.DOUBLE, 2.5),
                 Parameter('motion_timeout_sec', Parameter.Type.DOUBLE, 3.0),
                 Parameter('max_grasp_retries', Parameter.Type.INTEGER, 1),
+                Parameter('wait_for_controller', Parameter.Type.BOOL, False),
             ]
         )
 
@@ -160,10 +163,18 @@ def _spin_loop(executor, stop_event: threading.Event) -> None:
         executor.spin_once(timeout_sec=0.05)
 
 
+def _wait_state(states: list, target: str, timeout: float = 1.5) -> None:
+    """Wait briefly for async /pick_place/state subscriber delivery."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline and target not in states:
+        time.sleep(0.02)
+
+
 def test_pick_place_nominal_retry_and_failures():
     def scenario(vision, gripper, moveit, pick_place, states, estop_pub):
         # 1. Nominal full 15-step cycle
         assert pick_place.run_pick_place_cycle() is True
+        _wait_state(states, 'COMPLETED')
         assert 'HOME' in states
         assert 'CHECK_REACHABILITY' in states
         assert 'LIFT_OBJECT' in states
@@ -187,6 +198,7 @@ def test_pick_place_nominal_retry_and_failures():
         t.start()
         assert pick_place.run_pick_place_cycle() is True
         t.join(timeout=2.0)
+        _wait_state(states, 'COMPLETED')
         assert 'RETRY_GRASP' in states
         assert 'COMPLETED' in states
 
@@ -195,6 +207,7 @@ def test_pick_place_nominal_retry_and_failures():
         pick_place._core.reset()
         gripper.set_parameters([Parameter('sim_part_present', Parameter.Type.BOOL, False)])
         assert pick_place.run_pick_place_cycle() is False
+        _wait_state(states, 'ABORTED')
         assert 'RETRY_GRASP' in states
         assert 'ABORTED' in states
         assert 'LIFT_OBJECT' not in states
@@ -207,6 +220,7 @@ def test_pick_place_nominal_retry_and_failures():
         vision.set_parameters([Parameter('scenario', Parameter.Type.STRING, 'low_confidence')])
         time.sleep(0.6)
         assert pick_place.run_pick_place_cycle() is False
+        _wait_state(states, 'ABORTED')
         assert 'ABORTED' in states
         vision.set_parameters([Parameter('scenario', Parameter.Type.STRING, 'all')])
         time.sleep(0.6)
@@ -216,6 +230,7 @@ def test_pick_place_nominal_retry_and_failures():
         pick_place._core.reset()
         moveit.ik_should_fail = True
         assert pick_place.run_pick_place_cycle() is False
+        _wait_state(states, 'ABORTED')
         assert 'CHECK_REACHABILITY' in states
         assert 'ABORTED' in states
         moveit.ik_should_fail = False
@@ -225,6 +240,7 @@ def test_pick_place_nominal_retry_and_failures():
         pick_place._core.reset()
         moveit.motion_should_fail = True
         assert pick_place.run_pick_place_cycle() is False
+        _wait_state(states, 'ERROR')
         assert 'ERROR' in states
         moveit.motion_should_fail = False
 
@@ -242,6 +258,7 @@ def test_pick_place_nominal_retry_and_failures():
         estop_pub.publish(Bool(data=True))
         t_estop.join(timeout=5.0)
         assert res_holder['res'] is False
+        _wait_state(states, 'ABORTED')
         assert 'ABORTED' in states
         pick_place._emergency_stop = False
         moveit.motion_delay_sec = 0.02
@@ -252,6 +269,7 @@ def test_pick_place_nominal_retry_and_failures():
         gripper._core.set_mqtt_connected(False)
         time.sleep(0.15)
         assert pick_place.run_pick_place_cycle() is False
+        _wait_state(states, 'ERROR')
         assert 'ERROR' in states
 
     _run_stack_test(scenario)

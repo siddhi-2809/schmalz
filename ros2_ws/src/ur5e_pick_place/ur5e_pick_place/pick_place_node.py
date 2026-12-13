@@ -1,11 +1,13 @@
 """ROS 2 UR5e pick-and-place controller node integrating Vision, TF2, MoveIt 2, and Gripper."""
 
 import json
+import math
 import threading
 import time
 import uuid
 from typing import Dict, List, Optional
 
+from control_msgs.action import FollowJointTrajectory
 from geometry_msgs.msg import PoseStamped
 from moveit_msgs.action import MoveGroup
 from moveit_msgs.msg import (
@@ -113,6 +115,11 @@ class PickPlaceNode(Node):
 
         # MoveIt 2 Action & Services
         self.move_group_client = ActionClient(self, MoveGroup, '/move_action')
+        self.jtc_probe_client = ActionClient(
+            self,
+            FollowJointTrajectory,
+            '/joint_trajectory_controller/follow_joint_trajectory',
+        )
         self.ik_client = self.create_client(GetPositionIK, '/compute_ik')
         self.scene_client = self.create_client(ApplyPlanningScene, '/apply_planning_scene')
 
@@ -137,10 +144,13 @@ class PickPlaceNode(Node):
         self.declare_parameter('lift_distance_m', 0.15)
         self.declare_parameter('tcp_offset_z_m', 0.14)
         self.declare_parameter('max_grasp_retries', 1)
-        self.declare_parameter('motion_timeout_sec', 25.0)
+        self.declare_parameter('motion_timeout_sec', 60.0)
         self.declare_parameter('gripper_timeout_sec', 5.0)
         self.declare_parameter('settling_delay_sec', 0.3)
+        self.declare_parameter('velocity_scaling', 0.18)
+        self.declare_parameter('acceleration_scaling', 0.15)
         self.declare_parameter('publish_workbench_collision', True)
+        self.declare_parameter('wait_for_controller', True)
 
         self.declare_parameter('place_pose.x', 0.35)
         self.declare_parameter('place_pose.y', -0.35)
@@ -288,7 +298,8 @@ class PickPlaceNode(Node):
             return False
         return True
 
-    def _wait_for_prerequisites(self, timeout_sec: float = 30.0) -> bool:
+    def _wait_for_prerequisites(self, timeout_sec: float = 45.0) -> bool:
+        wait_ctrl = bool(self.get_parameter('wait_for_controller').value)
         deadline = time.monotonic() + timeout_sec
         while time.monotonic() < deadline and not self._shutdown_event.is_set():
             if self._emergency_stop:
@@ -298,7 +309,22 @@ class PickPlaceNode(Node):
                 fb = self._latest_gripper
             move_ready = self.move_group_client.wait_for_server(timeout_sec=0.2)
             ik_ready = self.ik_client.wait_for_service(timeout_sec=0.2)
-            if has_joints and fb is not None and fb.mqtt_connected and move_ready and ik_ready:
+            ctrl_ready = (
+                self.jtc_probe_client.wait_for_server(timeout_sec=0.2)
+                if wait_ctrl
+                else True
+            )
+            if (
+                has_joints
+                and fb is not None
+                and fb.mqtt_connected
+                and move_ready
+                and ik_ready
+                and ctrl_ready
+            ):
+                if wait_ctrl:
+                    # Allow MoveIt's internal SimpleControllerManager to finish connecting.
+                    time.sleep(1.5)
                 return True
             time.sleep(0.2)
         return False
@@ -316,11 +342,11 @@ class PickPlaceNode(Node):
 
         box = SolidPrimitive()
         box.type = SolidPrimitive.BOX
-        box.dimensions = [0.75, 1.20, 0.08]
+        box.dimensions = [0.60, 1.10, 0.12]
         pose = PoseStamped().pose
-        pose.position.x = 0.50
+        pose.position.x = 0.55
         pose.position.y = 0.00
-        pose.position.z = 0.04
+        pose.position.z = 0.06
         pose.orientation.w = 1.0
         table.primitives.append(box)
         table.primitive_poses.append(pose)
@@ -343,20 +369,27 @@ class PickPlaceNode(Node):
             return None
         return future.result()
 
-    def _compute_ik(self, pose_base: PoseData) -> Optional[List[float]]:
-        if not self.ik_client.wait_for_service(timeout_sec=2.0):
-            self.get_logger().error('/compute_ik service unavailable')
-            return None
+    def _call_ik_once(
+        self,
+        pose_base: PoseData,
+        seed_positions: Optional[List[float]],
+    ) -> Optional[List[float]]:
         req = GetPositionIK.Request()
         req.ik_request.group_name = self._planning_group
         req.ik_request.ik_link_name = self._ee_link
         req.ik_request.avoid_collisions = True
         req.ik_request.timeout.sec = 2
 
-        with self._lock:
-            js = self._latest_joint_state
-        if js is not None:
-            req.ik_request.robot_state = RobotState(joint_state=js)
+        if seed_positions is not None:
+            seed_js = JointState()
+            seed_js.name = list(UR5E_JOINTS)
+            seed_js.position = [float(v) for v in seed_positions]
+            req.ik_request.robot_state = RobotState(joint_state=seed_js)
+        else:
+            with self._lock:
+                js = self._latest_joint_state
+            if js is not None:
+                req.ik_request.robot_state = RobotState(joint_state=js)
 
         ps = PoseStamped()
         ps.header.frame_id = self._base_frame
@@ -371,14 +404,38 @@ class PickPlaceNode(Node):
 
         resp = self._wait_future(self.ik_client.call_async(req), timeout_sec=4.0)
         if resp is None or resp.error_code.val != 1:
-            code = resp.error_code.val if resp is not None else 'TIMEOUT'
-            self.get_logger().warning(f'MoveIt IK failed for {pose_base} (error_code={code})')
             return None
 
         name_to_pos = dict(
             zip(resp.solution.joint_state.name, resp.solution.joint_state.position)
         )
         return [float(name_to_pos[j]) for j in UR5E_JOINTS]
+
+    def _compute_ik(
+        self,
+        pose_base: PoseData,
+        seed_positions: Optional[List[float]] = None,
+    ) -> Optional[List[float]]:
+        if not self.ik_client.wait_for_service(timeout_sec=2.0):
+            self.get_logger().error('/compute_ik service unavailable')
+            return None
+
+        sol = self._call_ik_once(pose_base, seed_positions)
+        if sol is None:
+            self.get_logger().warning(f'MoveIt IK failed for {pose_base}')
+            return None
+
+        if seed_positions is not None:
+            l1_dist = sum(abs(a - b) for a, b in zip(sol, seed_positions))
+            if l1_dist > 4.0:
+                pan_hint = math.atan2(pose_base.y, pose_base.x)
+                fwd_seed = [pan_hint, -1.5707, 1.70, -1.70, -1.5707, pan_hint]
+                alt = self._call_ik_once(pose_base, fwd_seed)
+                if alt is not None:
+                    alt_dist = sum(abs(a - b) for a, b in zip(alt, seed_positions))
+                    if alt_dist < l1_dist:
+                        return alt
+        return sol
 
     def _move_to_joints(self, joint_targets: List[float], label: str) -> bool:
         if not self._check_safety():
@@ -390,10 +447,14 @@ class PickPlaceNode(Node):
         goal = MoveGroup.Goal()
         req = MotionPlanRequest()
         req.group_name = self._planning_group
-        req.num_planning_attempts = 5
-        req.allowed_planning_time = 5.0
-        req.max_velocity_scaling_factor = 0.4
-        req.max_acceleration_scaling_factor = 0.4
+        req.num_planning_attempts = 10
+        req.allowed_planning_time = 10.0
+        req.max_velocity_scaling_factor = float(
+            self.get_parameter('velocity_scaling').value
+        )
+        req.max_acceleration_scaling_factor = float(
+            self.get_parameter('acceleration_scaling').value
+        )
 
         constraints = Constraints()
         for name, target in zip(UR5E_JOINTS, joint_targets):
@@ -555,6 +616,8 @@ class PickPlaceNode(Node):
     def run_pick_place_cycle(self) -> bool:
         """Execute the full 15-step pick-and-place sequence."""
         try:
+            if self._core.state != PickPlaceState.HOME or self._core.grasp_attempt != 0:
+                self._core.reset()
             if not self._wait_for_prerequisites():
                 if self._emergency_stop:
                     self._core.abort('Emergency stop asserted')
@@ -611,11 +674,11 @@ class PickPlaceNode(Node):
                 PickPlaceState.CHECK_REACHABILITY,
                 'Checking MoveIt 2 IK reachability for pre-grasp, grasp, lift, and place',
             )
-            ik_pre = self._compute_ik(pre_grasp_pose)
-            ik_grasp = self._compute_ik(grasp_pose)
-            ik_lift = self._compute_ik(lift_pose)
-            ik_place_approach = self._compute_ik(place_approach_pose)
-            ik_place = self._compute_ik(place_pose)
+            ik_pre = self._compute_ik(pre_grasp_pose, list(HOME_JOINT_POSITIONS))
+            ik_grasp = self._compute_ik(grasp_pose, ik_pre)
+            ik_lift = self._compute_ik(lift_pose, ik_grasp)
+            ik_place_approach = self._compute_ik(place_approach_pose, ik_lift)
+            ik_place = self._compute_ik(place_pose, ik_place_approach)
             if not all([ik_pre, ik_grasp, ik_lift, ik_place_approach, ik_place]):
                 self._core.abort('Target pose unreachable in MoveIt 2 IK / collision check')
                 return False
@@ -745,6 +808,9 @@ def main(args: Optional[List[str]] = None) -> None:
         executor.spin()
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
+    except RuntimeError:
+        if rclpy.ok():
+            raise
     finally:
         if node is not None:
             node.destroy_node()

@@ -3,7 +3,8 @@
 services:
   ros2_app:
     environment:
-      - HEADLESS=false
+      - GAZEBO_GUI=true
+      - LAUNCH_RVIZ=true
       - DISPLAY=${DISPLAY:-:0}
       - QT_X11_NO_MITSHM=1
     volumes:

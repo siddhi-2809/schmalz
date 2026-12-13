@@ -20,10 +20,12 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
     ros-lyrical-moveit \
     ros-lyrical-moveit-msgs \
     ros-lyrical-ros-gz \
+    ros-lyrical-ros2controlcli \
     ros-lyrical-tf2-geometry-msgs \
     ros-lyrical-tf2-ros \
     ros-lyrical-ur-description \
     ros-lyrical-ur-moveit-config \
+    ros-lyrical-ur-robot-driver \
     ros-lyrical-ur-simulation-gz \
     ros-lyrical-vision-msgs \
     && rm -rf /var/lib/apt/lists/*

@@ -43,6 +43,7 @@ class GripperIODDNode(Node):
     def __init__(self, *, parameter_overrides=None) -> None:
         super().__init__('gripper_iodd_node', parameter_overrides=parameter_overrides)
         self._lock = threading.RLock()
+        self._shutting_down = False
         self._declare_parameters()
 
         iodd_path = str(self.get_parameter('iodd_file').value).strip()
@@ -199,9 +200,10 @@ class GripperIODDNode(Node):
     ) -> None:
         with self._lock:
             self._core.set_mqtt_connected(False)
-        self.get_logger().warning(
-            f'Disconnected from Mosquitto broker (reason_code={reason_code})'
-        )
+        if not self._shutting_down and rclpy.ok():
+            self.get_logger().warning(
+                f'Disconnected from Mosquitto broker (reason_code={reason_code})'
+            )
 
     def _on_mqtt_message(self, client, userdata, msg) -> None:
         try:
@@ -390,6 +392,7 @@ class GripperIODDNode(Node):
             self._publish_mqtt(TOPIC_PD_IN, pd_in)
 
     def destroy_node(self) -> bool:
+        self._shutting_down = True
         try:
             self._mqtt_client.loop_stop()
             self._mqtt_client.disconnect()
@@ -406,6 +409,9 @@ def main(args: Optional[List[str]] = None) -> None:
         rclpy.spin(node)
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
+    except RuntimeError:
+        if rclpy.ok():
+            raise
     finally:
         if node is not None:
             node.destroy_node()
