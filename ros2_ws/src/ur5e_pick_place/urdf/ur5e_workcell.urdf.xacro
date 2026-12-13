@@ -1,0 +1,74 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://wiki.ros.org/xacro" name="ur">
+  <!-- Include official UR5e Gazebo simulation description (world, base_link..tool0, gz_ros2_control) -->
+  <xacro:include filename="$(find ur_simulation_gz)/urdf/ur_gz.urdf.xacro"/>
+
+  <!-- Simulated parallel gripper adapter mounted on tool0 (distinct from real TwoGrip-TG200 hardware) -->
+  <link name="gripper_base_link">
+    <inertial>
+      <origin xyz="0 0 0.06" rpy="0 0 0"/>
+      <mass value="0.45"/>
+      <inertia ixx="0.0005" ixy="0.0" ixz="0.0" iyy="0.0005" iyz="0.0" izz="0.0004"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0.055" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.06 0.09 0.07"/>
+      </geometry>
+      <material name="sim_gripper_grey">
+        <color rgba="0.25 0.28 0.32 1.0"/>
+      </material>
+    </visual>
+    <visual>
+      <origin xyz="0 -0.03 0.115" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.02 0.012 0.05"/>
+      </geometry>
+      <material name="sim_gripper_finger">
+        <color rgba="0.75 0.75 0.78 1.0"/>
+      </material>
+    </visual>
+    <visual>
+      <origin xyz="0 0.03 0.115" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.02 0.012 0.05"/>
+      </geometry>
+      <material name="sim_gripper_finger"/>
+    </visual>
+    <!-- Collision kept clear of wrist_3_link (z >= 0.035) to avoid false self-collision -->
+    <collision>
+      <origin xyz="0 0 0.085" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.05 0.08 0.10"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <joint name="tool0_to_gripper_base" type="fixed">
+    <parent link="tool0"/>
+    <child link="gripper_base_link"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+
+  <link name="gripper_tcp"/>
+  <joint name="gripper_base_to_tcp" type="fixed">
+    <parent link="gripper_base_link"/>
+    <child link="gripper_tcp"/>
+    <origin xyz="0 0 0.14" rpy="0 0 0"/>
+  </joint>
+
+  <!-- Overhead camera mount and REP-103 optical frame in base_link -->
+  <link name="camera_link"/>
+  <joint name="base_link_to_camera_link" type="fixed">
+    <parent link="base_link"/>
+    <child link="camera_link"/>
+    <origin xyz="0.50 0.00 1.10" rpy="3.141592653589793 0 0"/>
+  </joint>
+
+  <link name="camera_color_optical_frame"/>
+  <joint name="camera_link_to_optical" type="fixed">
+    <parent link="camera_link"/>
+    <child link="camera_color_optical_frame"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+</robot>
