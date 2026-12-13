@@ -23,6 +23,7 @@ See full details in [docs/system_architecture.md](docs/system_architecture.md).
    - **Vision Data Flow:** Publishes raw camera-frame `vision_msgs/Detection3DArray` (`/vision/detections`, `camera_color_optical_frame`) -> transforms valid detections via `tf2_ros` into `base_link` -> filters `raw_valid`, finite/unit quaternions, `confidence >= confidence_threshold`, and workspace bounds -> publishes `/vision/candidate_pose`, `/vision/candidate_poses`, `/vision/detection_status`, and `/vision/markers`.
 2. `gripper_iodd_node`: Dynamic `defusedxml` IODD 1.1 parser, state machine, parameter permission store, and Mosquitto MQTT bridge.
 3. `pick_place_node`: 15-step pick-and-place state machine using TF2, MoveIt 2 IK/planning/collision checking, grip verification, arbitrary-point/location retry, and safety aborts.
+4. `web_ui_node`: Lightweight stdlib HTTP/SSE industrial HMI dashboard (`http://localhost:8080`, `127.0.0.1:8080:8080`) streaming live gripper status LEDs, `CycleCounter`, `GrippingForce`, `ProcessDataOut` hex frame, 15-step pick-and-place pipeline stepper, TF2 `gripper_tcp` / 2D workcell SVG + UR5e joint telemetry, vision filtering controls, missed-grasp fault injection, dynamic drop-target/retry config, acyclic IODD MQTT RPC tests, and Emergency Stop.
 
 **Container Architecture (`docker-compose.yml`, Genuine Single Container):**
 - `docker compose up --build` builds and starts **one single container** (`ur5e_pick_place_app`, image `sclazcam-ros2_app:latest`, `10 GB`) containing Eclipse Mosquitto (`127.0.0.1:1883`), ROS 2 Lyrical Luth, Gazebo Sim 10.7.0 (Jetty), MoveIt 2, and all three `rclpy` nodes (`vision_publisher_node`, `gripper_iodd_node`, `pick_place_node`).
@@ -79,7 +80,13 @@ sclazcam/
     │   ├── pick_place_core.py
     │   ├── pick_place_node.py
     │   ├── vision_core.py
-    │   └── vision_publisher_node.py
+    │   ├── vision_publisher_node.py
+    │   ├── web_ui_core.py
+    │   └── web_ui_node.py
+    ├── web_ui/
+    │   ├── app.js
+    │   ├── index.html
+    │   └── style.css
     ├── urdf/ur5e_workcell.urdf.xacro
     ├── worlds/pick_place_workcell.sdf
     ├── package.xml
@@ -94,17 +101,19 @@ All files added beyond a minimal 3-node Python scaffold are explicitly declared 
 | File | Why It Is Needed |
 |---|---|
 | `docker/Dockerfile` & `docker/entrypoint.sh` | Single-container ROS 2 Lyrical Luth + Gazebo Jetty + MoveIt 2 + UR5e + Mosquitto image with `--no-install-recommends`, broker readiness polling, `set -m` `SIGINT`/`SIGTERM` forwarding, and supervised teardown. |
-| `docker-compose.yml` & `docker-compose.gui.yml` | Single-service Compose deployment (`ros2_app` on `127.0.0.1:1883`), plus an optional X11/WSLg GUI override without bloating the default image. |
+| `docker-compose.yml` & `docker-compose.gui.yml` | Single-service Compose deployment (`ros2_app` on `127.0.0.1:1883` and `127.0.0.1:8080`), plus an optional X11/WSLg GUI override without bloating the default image. |
 | `mosquitto/config/mosquitto.conf` | Configures in-container Mosquitto 2.x (`listener 1883`, `allow_anonymous true`, `persistence false`, `/tmp/mosquitto.log`) so `127.0.0.1:1883` works cleanly without cluttering ROS stdout. |
 | `ur5e_pick_place/vision_core.py` | Pure-Python geometry, quaternion validation, confidence filtering, workspace bounds, and scenario definitions testable in milliseconds outside ROS/Gazebo. |
 | `ur5e_pick_place/iodd_parser.py` | Secure `defusedxml` IODD 1.1 parser that extracts `ProcessDataIn`/`ProcessDataOut` bit layouts and `VariableCollection` parameters dynamically with zero hardcoded offsets. |
 | `ur5e_pick_place/gripper_core.py` | Pure-Python gripper FSM (`IDLE`..`DISCONNECTED`), `GrippingForce`/`CycleCounter` permission checks, settling timer, conflict/duplicate rejection, and explicit `simulation_adapter`. |
 | `ur5e_pick_place/pick_place_core.py` | Pure-Python 15-step pick-and-place FSM, TCP/approach offset math, broker safety guards, and missed-grasp retry-then-abort policy. |
+| `ur5e_pick_place/web_ui_core.py` & `ur5e_pick_place/web_ui_node.py` | Pure-Python stdlib HTTP/SSE state store (`web_ui_core.py`) and ROS 2 + TF2 + MQTT bridge (`web_ui_node.py`) serving the optional bonus Web UI on port `8080` with zero extra pip/npm image bloat. |
+| `web_ui/{index.html,style.css,app.js}` | Offline zero-CDN industrial HMI dashboard displaying live gripper status LEDs, `CycleCounter`, `ProcessDataOut` hex frame, 15-step pipeline stepper, SVG top-down workcell + joints, interactive fault/config controls, and SSE event log. |
 | `test/fixtures/synthetic_iodd_fixture.xml` | Synthetic IODD 1.1 fixture used for unit/integration tests and `simulation_mode=true` dynamic-parsing fallback while vendor `TwoGrip-TG200-IODD1.1.xml` is unavailable. |
 | `urdf/ur5e_workcell.urdf.xacro` & `worlds/pick_place_workcell.sdf` | Genuine Gazebo UR5e simulation workcell adding `gripper_base_link`, `gripper_tcp` (`+0.14 m`), overhead `camera_color_optical_frame`, workbench, `place_zone`, and pickable/out-of-workspace objects. |
 | `config/*.yaml` & `config/iodd/README.md` | Externalized runtime parameters (`velocity_scaling=0.18`, `acceleration_scaling=0.15`, `confidence_threshold=0.70`, MQTT host/port) and placeholder directory for supplying `TwoGrip-TG200-IODD1.1.xml`. |
-| `launch/pick_place.launch.py` & `launch/vision.launch.py` | Full integrated launch (Gazebo + controllers + MoveIt 2 + all 3 nodes) and standalone vision launch with configurable CLI arguments. |
-| `test/test_*.py` | Automated core unit, live `rclpy` + Mosquitto ROS 2 integration, and URDF/SDF/YAML asset validation suites (31 tests total). |
+| `launch/pick_place.launch.py` & `launch/vision.launch.py` | Full integrated launch (Gazebo + controllers + MoveIt 2 + vision + gripper + pick-and-place + optional Web UI) and standalone vision launch with configurable CLI arguments. |
+| `test/test_*.py` (including `test_web_ui.py`) | Automated core unit, HTTP/SSE Web UI, live `rclpy` + Mosquitto ROS 2 integration, and URDF/SDF/YAML asset validation suites (`31` host unit tests, `34` Docker `colcon` tests). |
 | `docs/*.md`, `git_commit_history.txt`, `git_push_history.txt` | System architecture, ROS 2 Lyrical dependency compatibility report, MQTT protocol spec, testing/live verification reports, and exported Git submission history. |
 
 ## 5. Installation and Docker Setup
@@ -128,7 +137,7 @@ Verified container image size:
 ## 7. Launch Commands
 
 ```powershell
-# Fresh clone or one-command headless startup (Mosquitto + UR5e Gazebo + MoveIt 2 + all 3 nodes; Ctrl+C stops cleanly)
+# Fresh clone or one-command headless startup (Mosquitto + UR5e Gazebo + MoveIt 2 + all 4 nodes + Web UI at http://localhost:8080; Ctrl+C stops cleanly)
 docker compose up --build
 
 # Start without rebuilding on subsequent runs
@@ -193,11 +202,11 @@ Any timeout / missing IODD (when `simulation_mode=false`) → `ERROR` (`RESET` r
 ## 13. Test Commands and Actual Results
 
 ```powershell
-# 1. Host unit tests (28/28 passed)
+# 1. Host unit tests (31/31 passed)
 $env:PYTHONPATH = "ros2_ws\src\ur5e_pick_place"
-python -m unittest ros2_ws/src/ur5e_pick_place/test/test_vision_core.py ros2_ws/src/ur5e_pick_place/test/test_iodd_parser.py ros2_ws/src/ur5e_pick_place/test/test_gripper_core.py ros2_ws/src/ur5e_pick_place/test/test_pick_place_core.py ros2_ws/src/ur5e_pick_place/test/test_workcell_assets.py -v
+python -m unittest ros2_ws/src/ur5e_pick_place/test/test_vision_core.py ros2_ws/src/ur5e_pick_place/test/test_iodd_parser.py ros2_ws/src/ur5e_pick_place/test/test_gripper_core.py ros2_ws/src/ur5e_pick_place/test/test_pick_place_core.py ros2_ws/src/ur5e_pick_place/test/test_workcell_assets.py ros2_ws/src/ur5e_pick_place/test/test_web_ui.py -v
 
-# 2. Full ROS 2 + Mosquitto integration & unit suite inside Docker (31/31 passed)
+# 2. Full ROS 2 + Mosquitto integration & unit suite inside Docker (34/34 passed)
 docker compose run --rm ros2_app bash -c "colcon test --packages-select ur5e_pick_place --event-handlers console_direct+ && colcon test-result --verbose"
 
 # 3. Edge-case vision scenario checks (valid | low_confidence | invalid | out_of_workspace | all)
@@ -212,6 +221,13 @@ docker compose exec ros2_app ros2 topic pub --once /pick_place/emergency_stop st
 docker compose exec ros2_app mosquitto_pub -h 127.0.0.1 -p 1883 -t twogrip/param/write/request -m '{"index":64,"subindex":0,"value":75,"request_id":"w-64"}'
 docker compose exec ros2_app mosquitto_pub -h 127.0.0.1 -p 1883 -t twogrip/param/write/request -m '{"index":65,"subindex":0,"value":99,"request_id":"w-65"}'
 ```
+
+### Live Web UI Dashboard (`http://localhost:8080`)
+When starting the container (`docker compose up --build`), `web_ui_node` serves an offline, zero-CDN industrial HMI dashboard bound to `127.0.0.1:8080:8080` (`launch_web_ui:=true web_ui_port:=8080`):
+- **Live Gripper & IODD Telemetry**: LED indicators for `GripperClosed`, `PartGripped`, `Fault`, `OpenCmd`, `CloseCmd`, and `MQTT Link`, plus `CycleCounter`, `GrippingForce`, `ProcessDataOut` hex frame, `iodd_source`, and execution mode (`simulation_adapter` / `vendor_iodd`).
+- **15-Step Pick-and-Place Pipeline**: Interactive stepper tracking `HOME -> ... -> COMPLETED` / `ABORTED`, plus **Start Cycle**, **Auto-Start**, **Missed Grasp Toggle** (`/gripper/sim_object_present`), and **Emergency Stop**.
+- **2D Workcell Map & UR5e Joint Telemetry**: Top-down `base_link` SVG showing the UR5e base, reach ring, overhead camera, pickable/filtered detections, drop zone, live TF2 `gripper_tcp` crosshair, and all 6 UR5e joint angles.
+- **Vision Filtering, Dynamic Drop & Acyclic IODD MQTT RPC**: Runtime `confidence_threshold` and scenario controls, configurable drop `(x, y, z)` and `max_grasp_retries`, live MQTT RPC buttons (`Write GrippingForce (64)` and `Test RO Reject CycleCounter (65)`), plus a real-time SSE `/api/events` audit log.
 
 Executed results are recorded in [docs/testing_report.md](docs/testing_report.md), [docs/live_simulation_verification_report.md](docs/live_simulation_verification_report.md), and [docs/final_requirements_audit.md](docs/final_requirements_audit.md).
 
