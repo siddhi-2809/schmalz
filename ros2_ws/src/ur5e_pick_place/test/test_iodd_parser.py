@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from ur5e_pick_place.iodd_parser import IODDValidationError, parse_iodd_file
+from ur5e_pick_place.gripper.iodd_parser import IODDValidationError, parse_iodd_file
 
 
 FIXTURE_PATH = Path(__file__).parent / 'fixtures' / 'synthetic_iodd_fixture.xml'

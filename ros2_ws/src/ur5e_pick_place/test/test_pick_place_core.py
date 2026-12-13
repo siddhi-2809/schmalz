@@ -2,14 +2,14 @@
 
 import unittest
 
-from ur5e_pick_place.pick_place_core import (
+from ur5e_pick_place.pick_place.pick_place_core import (
     GripperFeedback,
     PickPlaceConfig,
     PickPlaceControllerCore,
     PickPlaceState,
     compute_tool0_pose,
 )
-from ur5e_pick_place.vision_core import PoseData, SimulatedDetection
+from ur5e_pick_place.vision.vision_core import PoseData, SimulatedDetection
 
 
 def _make_det(confidence: float = 0.95, raw_valid: bool = True) -> SimulatedDetection:

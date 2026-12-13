@@ -12,7 +12,7 @@ from pathlib import Path  # noqa: E402
 from rclpy.parameter import Parameter  # noqa: E402
 from std_msgs.msg import Bool, String  # noqa: E402
 
-from ur5e_pick_place.gripper_iodd_node import (  # noqa: E402
+from ur5e_pick_place.gripper.gripper_iodd_node import (  # noqa: E402
     GripperIODDNode,
     TOPIC_MQTT_CMD,
     TOPIC_MQTT_STATUS,
@@ -236,7 +236,7 @@ def test_gripper_iodd_node_mqtt_and_ros_integration():
         # 7. Default IODD path resolution & vendor XML precedence over synthetic fixture
         import shutil
         import tempfile
-        from ur5e_pick_place.gripper_iodd_node import _resolve_default_iodd_path
+        from ur5e_pick_place.gripper.gripper_iodd_node import _resolve_default_iodd_path
 
         path_sim, src_sim = _resolve_default_iodd_path(True)
         assert path_sim.endswith('synthetic_iodd_fixture.xml')

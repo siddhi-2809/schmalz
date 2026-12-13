@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Callable, List, Optional
 
-from ur5e_pick_place.vision_core import (
+from ur5e_pick_place.vision.vision_core import (
     PoseData,
     SimulatedDetection,
     WorkspaceBounds,
@@ -164,7 +164,7 @@ class PickPlaceControllerCore:
                 f'Confidence {detection.confidence:.2f} < threshold '
                 f'{self.config.confidence_threshold:.2f}',
             )
-        from ur5e_pick_place.vision_core import is_pose_valid
+        from ur5e_pick_place.vision.vision_core import is_pose_valid
         if not is_pose_valid(detection.camera_pose):
             return False, f'Detection {detection.object_id} has invalid pose or non-unit quaternion'
         return True, 'Detection metadata and confidence valid'

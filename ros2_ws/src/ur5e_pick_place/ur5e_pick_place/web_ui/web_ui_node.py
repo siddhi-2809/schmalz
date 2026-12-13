@@ -21,7 +21,7 @@ from sensor_msgs.msg import JointState
 from std_msgs.msg import Bool, String
 import tf2_ros
 
-from ur5e_pick_place.gripper_iodd_node import (
+from ur5e_pick_place.gripper.gripper_iodd_node import (
     TOPIC_MQTT_CMD,
     TOPIC_MQTT_STATUS,
     TOPIC_PARAM_READ_REQ,
@@ -30,7 +30,7 @@ from ur5e_pick_place.gripper_iodd_node import (
     TOPIC_PARAM_WRITE_RESP,
     TOPIC_PD_OUT,
 )
-from ur5e_pick_place.web_ui_core import (
+from ur5e_pick_place.web_ui.web_ui_core import (
     QuietThreadingHTTPServer,
     WebUIStateStore,
     make_request_handler,
@@ -38,7 +38,7 @@ from ur5e_pick_place.web_ui_core import (
 
 
 def _resolve_static_dir() -> Path:
-    src_dir = Path(__file__).resolve().parent.parent / 'web_ui'
+    src_dir = Path(__file__).resolve().parent.parent.parent / 'web_ui'
     if src_dir.is_dir():
         return src_dir
     try:

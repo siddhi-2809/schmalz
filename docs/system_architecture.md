@@ -8,7 +8,7 @@ The system implements a containerized, modular ROS 2 Lyrical Luth pick-and-place
 
 ```text
 +-----------------------------------------------------------------------------------+
-| Single Container: `ur5e_pick_place_app` (`sclazcam-ros2_app:latest`)                |
+| Single Container: `ur5e_pick_place_app` (`schmalz-ros2_app:latest`)                |
 |                                                                                   |
 |  +---------------------------+    MQTT (127.0.0.1:1883)       +----------------+  |
 |  |  Mosquitto Broker (2.0.22)| <----------------------------> | gripper_iodd_  |  |
@@ -51,16 +51,20 @@ The system implements a containerized, modular ROS 2 Lyrical Luth pick-and-place
 
 ## ROS 2 Nodes
 
-1. **`vision_publisher_node`** (`ur5e_pick_place/vision_publisher_node.py`, core in `vision_core.py`)
+1. **`vision_publisher_node`** (`ur5e_pick_place/vision/vision_publisher_node.py`, core in `vision_core.py`)
    - Publishes simulated camera-frame 3D detections (`/vision/detections`), TF2-transformed valid candidate poses (`/vision/candidate_pose`, `/vision/candidate_poses`), JSON diagnostic status (`/vision/detection_status`), and RViz markers (`/vision/markers`).
    - Supports dynamic scenario switching (`all`, `valid`, `low_confidence`, `invalid`, `out_of_workspace`) and live `confidence_threshold` updates.
-2. **`gripper_iodd_node`** (`ur5e_pick_place/gripper_iodd_node.py`, core in `iodd_parser.py` and `gripper_core.py`)
+2. **`gripper_iodd_node`** (`ur5e_pick_place/gripper/gripper_iodd_node.py`, core in `iodd_parser.py` and `gripper_core.py`)
    - Securely parses IODD 1.1 XML via `defusedxml.ElementTree` at startup (`TwoGrip-TG200-IODD1.1.xml` when provided).
    - Refuses hardware-specific IODD operation when the XML is missing unless `simulation_mode:=true` is explicitly enabled (which activates the labeled simulation adapter).
    - Runs the `IDLE -> OPENING -> CLOSING -> CLOSED | GRIP_VERIFIED | ERROR | DISCONNECTED` state machine with actuator settling delays, read/write permission enforcement (`GrippingForce` index 64 `rw`, `CycleCounter` index 65 `ro`), and Mosquitto MQTT cyclic/acyclic topics.
-3. **`pick_place_node`** (`ur5e_pick_place/pick_place_node.py`, core in `pick_place_core.py`)
+3. **`pick_place_node`** (`ur5e_pick_place/pick_place/pick_place_node.py`, core in `pick_place_core.py`)
    - Executes the 15-step sequence: `HOME -> DETECTION -> VALIDATE_DETECTION -> TRANSFORM_CAMERA_TO_BASE -> CHECK_REACHABILITY -> MOVE_TO_PRE_GRASP -> MOVE_TO_GRASP -> CLOSE_GRIPPER -> VERIFY_GRIP -> LIFT_OBJECT -> MOVE_TO_PLACE -> OPEN_GRIPPER -> VERIFY_RELEASE -> RETREAT -> RETURN_HOME -> COMPLETED`.
    - Uses TF2 for camera-to-base transforms, MoveIt 2 `/compute_ik` + `/apply_planning_scene` + `/move_action` (`MoveGroup`) for collision-aware planning and execution, and enforces grip verification with `RETRY_GRASP` / safe abort on empty grasps (`GripperClosed=1, PartGripped=0`) or MQTT broker disconnects.
+4. **`web_ui_node`** (`ur5e_pick_place/web_ui/web_ui_node.py`, core in `web_ui_core.py`)
+   - Serves the offline HTTP/SSE HMI dashboard (`127.0.0.1:8080`) with live gripper LEDs, `CycleCounter`, `ProcessDataOut` hex frame, 15-step pipeline stepper, SVG workcell + joint telemetry, vision filters, missed-grasp toggle, dynamic drop target config, MQTT RPC tests, and E-Stop.
+5. **`console_monitor_node`** (`ur5e_pick_place/console/console_monitor_node.py`, core in `console_formatter.py`)
+   - Observes live `/clock`, `/joint_states`, `/vision/detection_status`, `/gripper/state`, `/pick_place/state`, and MQTT `twogrip/status` to render clean `[OK]` / `[INFO]` / `[WARNING]` / `[ERROR]` / `[SUCCESS]` terminal status (`LOG_MODE=NORMAL`) while preserving full ROS 2 / Gazebo / MoveIt logs in `/tmp/ur5e_system.log` (`LOG_MODE=DEBUG` streams full verbose logs).
 
 ## Coordinate Frames & TF Tree
 

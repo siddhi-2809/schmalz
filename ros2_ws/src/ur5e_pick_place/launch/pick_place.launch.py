@@ -65,6 +65,16 @@ def generate_launch_description() -> LaunchDescription:
         default_value='8080',
         description='HTTP/SSE port for the Web UI dashboard',
     )
+    launch_console_arg = DeclareLaunchArgument(
+        'launch_console',
+        default_value='true',
+        description='Start clean HMI console monitor node',
+    )
+    log_mode_arg = DeclareLaunchArgument(
+        'log_mode',
+        default_value='normal',
+        description='Logging mode: normal or debug',
+    )
 
     ur_control_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
@@ -156,10 +166,21 @@ def generate_launch_description() -> LaunchDescription:
         }],
     )
 
+    console_monitor_node = Node(
+        package='ur5e_pick_place',
+        executable='console_monitor_node',
+        name='console_monitor_node',
+        output='screen',
+        condition=IfCondition(LaunchConfiguration('launch_console')),
+        parameters=[{
+            'log_mode': LaunchConfiguration('log_mode'),
+        }],
+    )
+
     # Give Gazebo and MoveIt time to spawn robot_state_publisher and controllers cleanly
     delayed_app_nodes = TimerAction(
         period=4.0,
-        actions=[vision_node, gripper_node, pick_place_node, web_ui_node],
+        actions=[vision_node, gripper_node, pick_place_node],
     )
 
     return LaunchDescription([
@@ -171,7 +192,11 @@ def generate_launch_description() -> LaunchDescription:
         scenario_arg,
         launch_web_ui_arg,
         web_ui_port_arg,
+        launch_console_arg,
+        log_mode_arg,
         ur_control_launch,
         ur_moveit_launch,
+        console_monitor_node,
+        web_ui_node,
         delayed_app_nodes,
     ])

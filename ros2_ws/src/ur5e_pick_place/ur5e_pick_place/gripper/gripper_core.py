@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Dict, Optional, Tuple
 
-from ur5e_pick_place.iodd_parser import (
+from ur5e_pick_place.gripper.iodd_parser import (
     IODDDataType,
     IODDDevice,
     IODDParameter,

@@ -1,3 +1,5 @@
+name: schmalz
+
 services:
   ros2_app:
     build:
@@ -14,6 +16,8 @@ services:
       - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}
       - MQTT_BROKER=127.0.0.1
       - MQTT_PORT=1883
+      - LOG_MODE=${LOG_MODE:-NORMAL}
+      - APP_LOG_FILE=${APP_LOG_FILE:-/tmp/ur5e_system.log}
       - DISPLAY=${DISPLAY:-}
       - QT_X11_NO_MITSHM=1
       - GAZEBO_GUI=${GAZEBO_GUI:-false}
@@ -26,4 +30,4 @@ services:
       timeout: 3s
       retries: 5
     command: >
-      bash -c "exec ros2 launch ur5e_pick_place pick_place.launch.py gazebo_gui:=${GAZEBO_GUI:-false} launch_rviz:=${LAUNCH_RVIZ:-false}"
+      bash -c "exec ros2 launch ur5e_pick_place pick_place.launch.py gazebo_gui:=${GAZEBO_GUI:-false} launch_rviz:=${LAUNCH_RVIZ:-false} log_mode:=${LOG_MODE:-NORMAL}"

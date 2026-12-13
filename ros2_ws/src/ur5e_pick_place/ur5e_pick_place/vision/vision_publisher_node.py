@@ -15,7 +15,7 @@ import tf2_ros
 from vision_msgs.msg import Detection3D, Detection3DArray, ObjectHypothesisWithPose
 from visualization_msgs.msg import Marker, MarkerArray
 
-from ur5e_pick_place.vision_core import (
+from ur5e_pick_place.vision.vision_core import (
     EvaluatedDetection,
     LOW_CONFIDENCE_STATUS,
     PoseData,

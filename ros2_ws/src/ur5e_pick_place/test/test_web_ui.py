@@ -7,7 +7,7 @@ import unittest
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from ur5e_pick_place.web_ui_core import (
+from ur5e_pick_place.web_ui.web_ui_core import (
     QuietThreadingHTTPServer,
     WebUIStateStore,
     make_request_handler,

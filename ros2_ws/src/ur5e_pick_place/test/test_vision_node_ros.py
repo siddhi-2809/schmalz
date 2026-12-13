@@ -11,7 +11,7 @@ from rclpy.parameter import Parameter  # noqa: E402
 from std_msgs.msg import String  # noqa: E402
 from vision_msgs.msg import Detection3DArray  # noqa: E402
 
-from ur5e_pick_place.vision_publisher_node import VisionPublisherNode  # noqa: E402
+from ur5e_pick_place.vision.vision_publisher_node import VisionPublisherNode  # noqa: E402
 
 
 def _spin_until(node, executor, predicate, timeout_sec: float = 5.0) -> bool:

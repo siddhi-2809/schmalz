@@ -32,7 +32,7 @@ import tf2_geometry_msgs  # noqa: F401 - registers PoseStamped with tf2_ros.Buff
 import tf2_ros
 from vision_msgs.msg import Detection3DArray
 
-from ur5e_pick_place.pick_place_core import (
+from ur5e_pick_place.pick_place.pick_place_core import (
     GripperFeedback,
     PickPlaceConfig,
     PickPlaceControllerCore,
@@ -40,7 +40,7 @@ from ur5e_pick_place.pick_place_core import (
     TransitionRecord,
     compute_tool0_pose,
 )
-from ur5e_pick_place.vision_core import PoseData, SimulatedDetection, WorkspaceBounds
+from ur5e_pick_place.vision.vision_core import PoseData, SimulatedDetection, WorkspaceBounds
 
 
 UR5E_JOINTS = (

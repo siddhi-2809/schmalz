@@ -14,8 +14,8 @@ from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from std_msgs.msg import Bool, String
 
-from ur5e_pick_place.gripper_core import GripperControllerCore
-from ur5e_pick_place.iodd_parser import IODDDevice, IODDValidationError, parse_iodd_file
+from ur5e_pick_place.gripper.gripper_core import GripperControllerCore
+from ur5e_pick_place.gripper.iodd_parser import IODDDevice, IODDValidationError, parse_iodd_file
 
 
 TOPIC_PD_OUT = 'twogrip/process_data/out'
@@ -70,6 +70,7 @@ def _resolve_default_iodd_path(
             os.path.abspath(
                 os.path.join(
                     os.path.dirname(__file__),
+                    '..',
                     '..',
                     'test',
                     'fixtures',

@@ -1,5 +1,10 @@
 .git
+.gitattributes
 .gitignore
+docker-compose.yml
+docker-compose.gui.yml
+git_*.txt
+README.md
 ros2_ws/build
 ros2_ws/install
 ros2_ws/log

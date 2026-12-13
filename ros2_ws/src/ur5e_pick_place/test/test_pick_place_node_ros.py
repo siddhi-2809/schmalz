@@ -20,9 +20,9 @@ from sensor_msgs.msg import JointState  # noqa: E402
 from std_msgs.msg import Bool, String  # noqa: E402
 from vision_msgs.msg import Detection3D, Detection3DArray, ObjectHypothesisWithPose  # noqa: E402
 
-from ur5e_pick_place.gripper_iodd_node import GripperIODDNode  # noqa: E402
-from ur5e_pick_place.pick_place_node import HOME_JOINT_POSITIONS, PickPlaceNode, UR5E_JOINTS  # noqa: E402
-from ur5e_pick_place.vision_publisher_node import VisionPublisherNode  # noqa: E402
+from ur5e_pick_place.gripper.gripper_iodd_node import GripperIODDNode  # noqa: E402
+from ur5e_pick_place.pick_place.pick_place_node import HOME_JOINT_POSITIONS, PickPlaceNode, UR5E_JOINTS  # noqa: E402
+from ur5e_pick_place.vision.vision_publisher_node import VisionPublisherNode  # noqa: E402
 
 
 FIXTURE_PATH = Path(__file__).parent / 'fixtures' / 'synthetic_iodd_fixture.xml'

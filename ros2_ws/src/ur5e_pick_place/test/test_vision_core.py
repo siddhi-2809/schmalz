@@ -3,7 +3,7 @@
 import math
 import unittest
 
-from ur5e_pick_place.vision_core import (
+from ur5e_pick_place.vision.vision_core import (
     INVALID_DETECTION_STATUS,
     LOW_CONFIDENCE_STATUS,
     OUT_OF_WORKSPACE_STATUS,
