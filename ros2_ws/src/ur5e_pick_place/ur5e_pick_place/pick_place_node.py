@@ -616,6 +616,8 @@ class PickPlaceNode(Node):
     def run_pick_place_cycle(self) -> bool:
         """Execute the full 15-step pick-and-place sequence."""
         try:
+            self._config = self._load_config()
+            self._core.config = self._config
             if self._core.state != PickPlaceState.HOME or self._core.grasp_attempt != 0:
                 self._core.reset()
             if not self._wait_for_prerequisites():

@@ -18,6 +18,7 @@ from rclpy.node import Node  # noqa: E402
 from rclpy.parameter import Parameter  # noqa: E402
 from sensor_msgs.msg import JointState  # noqa: E402
 from std_msgs.msg import Bool, String  # noqa: E402
+from vision_msgs.msg import Detection3D, Detection3DArray, ObjectHypothesisWithPose  # noqa: E402
 
 from ur5e_pick_place.gripper_iodd_node import GripperIODDNode  # noqa: E402
 from ur5e_pick_place.pick_place_node import HOME_JOINT_POSITIONS, PickPlaceNode, UR5E_JOINTS  # noqa: E402
@@ -35,6 +36,7 @@ class _MockMoveItHarness(Node):
         self.ik_should_fail = False
         self.motion_should_fail = False
         self.motion_delay_sec = 0.02
+        self.recorded_ik_poses = []
 
         self.joint_pub = self.create_publisher(JointState, '/joint_states', 10)
         self._js_timer = self.create_timer(0.05, self._pub_joints)
@@ -62,6 +64,8 @@ class _MockMoveItHarness(Node):
         return response
 
     def _handle_ik(self, request, response):
+        pos = request.ik_request.pose_stamped.pose.position
+        self.recorded_ik_poses.append((round(pos.x, 4), round(pos.y, 4), round(pos.z, 4)))
         if self.ik_should_fail:
             response.error_code.val = MoveItErrorCodes.NO_IK_SOLUTION
             return response
@@ -130,6 +134,7 @@ def _run_stack_test(callback):
             50,
         )
         estop_pub = probe.create_publisher(Bool, '/pick_place/emergency_stop', 10)
+        det_pub = probe.create_publisher(Detection3DArray, '/vision/detections', 10)
 
         executor = MultiThreadedExecutor(num_threads=4)
         for n in (vision, gripper, moveit, pick_place, probe):
@@ -145,7 +150,7 @@ def _run_stack_test(callback):
         while time.monotonic() < deadline and not gripper._core.mqtt_connected:
             time.sleep(0.05)
         assert gripper._core.mqtt_connected, 'Mosquitto broker did not connect'
-        callback(vision, gripper, moveit, pick_place, states, estop_pub)
+        callback(vision, gripper, moveit, pick_place, states, estop_pub, det_pub)
     finally:
         spin_stop.set()
         if spin_thread is not None:
@@ -171,8 +176,9 @@ def _wait_state(states: list, target: str, timeout: float = 1.5) -> None:
 
 
 def test_pick_place_nominal_retry_and_failures():
-    def scenario(vision, gripper, moveit, pick_place, states, estop_pub):
-        # 1. Nominal full 15-step cycle
+    def scenario(vision, gripper, moveit, pick_place, states, estop_pub, det_pub):
+        # 1. Nominal full 15-step cycle (Object A default, Drop A default)
+        moveit.recorded_ik_poses.clear()
         assert pick_place.run_pick_place_cycle() is True
         _wait_state(states, 'COMPLETED')
         assert 'HOME' in states
@@ -180,6 +186,8 @@ def test_pick_place_nominal_retry_and_failures():
         assert 'LIFT_OBJECT' in states
         assert 'MOVE_TO_PLACE' in states
         assert 'COMPLETED' in states
+        assert (0.5, 0.15, 0.41) in moveit.recorded_ik_poses
+        assert (0.35, -0.35, 0.3) in moveit.recorded_ik_poses
 
         # 2. Failed grasp on attempt 1 -> RETRY_GRASP -> succeeds on attempt 2
         states.clear()
@@ -263,7 +271,69 @@ def test_pick_place_nominal_retry_and_failures():
         pick_place._emergency_stop = False
         moveit.motion_delay_sec = 0.02
 
-        # 8. Broker unavailable / disconnected safety stop
+        # 8. Arbitrary Object B & arbitrary Drop B with missed-grasp retry + configured retry limits
+        vision._timer.cancel()
+        states.clear()
+        moveit.recorded_ik_poses.clear()
+        pick_place._core.reset()
+        pick_place.set_parameters([
+            Parameter('place_pose.x', Parameter.Type.DOUBLE, 0.42),
+            Parameter('place_pose.y', Parameter.Type.DOUBLE, -0.22),
+            Parameter('place_pose.z', Parameter.Type.DOUBLE, 0.19),
+            Parameter('max_grasp_retries', Parameter.Type.INTEGER, 2),
+        ])
+
+        arr = Detection3DArray()
+        arr.header.frame_id = 'camera_color_optical_frame'
+        det_b = Detection3D()
+        det_b.id = 'obj_arbitrary_b'
+        det_b.header.frame_id = 'camera_color_optical_frame'
+        hyp = ObjectHypothesisWithPose()
+        hyp.hypothesis.class_id = 'workpiece'
+        hyp.hypothesis.score = 0.97
+        # camera at (0.50, 0.00, 1.10) with Rx(pi) -> base (0.60, 0.22, 0.18)
+        hyp.pose.pose.position.x = 0.10
+        hyp.pose.pose.position.y = -0.22
+        hyp.pose.pose.position.z = 0.92
+        hyp.pose.pose.orientation.w = 1.0
+        det_b.results.append(hyp)
+        arr.detections.append(det_b)
+
+        gripper.set_parameters([Parameter('sim_part_present', Parameter.Type.BOOL, False)])
+
+        def restore_after_two_retries():
+            deadline = time.monotonic() + 8.0
+            while time.monotonic() < deadline:
+                if states.count('RETRY_GRASP') >= 2:
+                    gripper.set_parameters([Parameter('sim_part_present', Parameter.Type.BOOL, True)])
+                    return
+                time.sleep(0.02)
+
+        det_pub.publish(arr)
+        time.sleep(0.1)
+        t_r2 = threading.Thread(target=restore_after_two_retries, daemon=True)
+        t_r2.start()
+        assert pick_place.run_pick_place_cycle() is True
+        t_r2.join(timeout=3.0)
+        _wait_state(states, 'COMPLETED')
+        assert states.count('RETRY_GRASP') == 2
+        assert (0.6, 0.22, 0.32) in moveit.recorded_ik_poses
+        assert (0.42, -0.22, 0.33) in moveit.recorded_ik_poses
+
+        # Retry limit = 0: immediate safe abort without RETRY_GRASP or LIFT_OBJECT
+        states.clear()
+        pick_place._core.reset()
+        pick_place.set_parameters([Parameter('max_grasp_retries', Parameter.Type.INTEGER, 0)])
+        gripper.set_parameters([Parameter('sim_part_present', Parameter.Type.BOOL, False)])
+        det_pub.publish(arr)
+        time.sleep(0.1)
+        assert pick_place.run_pick_place_cycle() is False
+        _wait_state(states, 'ABORTED')
+        assert 'RETRY_GRASP' not in states
+        assert 'LIFT_OBJECT' not in states
+        gripper.set_parameters([Parameter('sim_part_present', Parameter.Type.BOOL, True)])
+
+        # 9. Broker unavailable / disconnected safety stop
         states.clear()
         pick_place._core.reset()
         gripper._core.set_mqtt_connected(False)

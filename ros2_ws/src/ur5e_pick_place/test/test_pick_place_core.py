@@ -122,6 +122,36 @@ class TestPickPlaceCore(unittest.TestCase):
         core.abort('MQTT disconnected', error=True)
         self.assertEqual(core.state, PickPlaceState.ERROR)
 
+    def test_configurable_retry_limits_and_arbitrary_poses(self) -> None:
+        drop_b = PoseData(0.44, 0.22, 0.19, 1.0, 0.0, 0.0, 0.0)
+        obj_b = PoseData(0.38, 0.18, 0.16, 0.0, 0.0, 0.0, 1.0)
+        tool_grasp = compute_tool0_pose(obj_b, tcp_offset_z_m=0.14, vertical_offset_m=0.0)
+        tool_place = compute_tool0_pose(drop_b, tcp_offset_z_m=0.14, vertical_offset_m=0.0)
+        self.assertAlmostEqual(tool_grasp.x, 0.38)
+        self.assertAlmostEqual(tool_grasp.y, 0.18)
+        self.assertAlmostEqual(tool_place.x, 0.44)
+        self.assertAlmostEqual(tool_place.y, 0.22)
+
+        core0 = PickPlaceControllerCore(PickPlaceConfig(max_grasp_retries=0, place_pose=drop_b))
+        core0.grasp_attempt = 1
+        act0, _ = core0.evaluate_grip_feedback(
+            GripperFeedback('CLOSED', gripper_closed=1, part_gripped=0, mqtt_connected=True)
+        )
+        self.assertEqual(act0, 'ABORT')
+
+        core2 = PickPlaceControllerCore(PickPlaceConfig(max_grasp_retries=2, place_pose=drop_b))
+        for attempt in (1, 2):
+            core2.grasp_attempt = attempt
+            act_r, _ = core2.evaluate_grip_feedback(
+                GripperFeedback('CLOSED', gripper_closed=1, part_gripped=0, mqtt_connected=True)
+            )
+            self.assertEqual(act_r, 'RETRY')
+        core2.grasp_attempt = 3
+        act_done, _ = core2.evaluate_grip_feedback(
+            GripperFeedback('CLOSED', gripper_closed=1, part_gripped=0, mqtt_connected=True)
+        )
+        self.assertEqual(act_done, 'ABORT')
+
 
 if __name__ == '__main__':
     unittest.main()

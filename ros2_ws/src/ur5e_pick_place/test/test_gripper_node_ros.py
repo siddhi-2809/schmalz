@@ -21,6 +21,7 @@ from ur5e_pick_place.gripper_iodd_node import (  # noqa: E402
     TOPIC_PARAM_WRITE_REQ,
     TOPIC_PARAM_WRITE_RESP,
     TOPIC_PD_IN,
+    TOPIC_PD_IN_EXT,
     TOPIC_PD_OUT,
 )
 
@@ -186,14 +187,70 @@ def test_gripper_iodd_node_mqtt_and_ros_integration():
         assert mqtt_events['write_resp']['ok'] is False
         assert 'process_data_out_hex' in mqtt_events['pd_out']
 
-        # 6. Default IODD path resolution: simulation_mode uses synthetic fallback when real XML is absent
+        # 6. MQTT ProcessDataIn raw_hex decoding + unknown index / range rejections
+        mqtt_events['pd_in'] = None
+        test_client.publish(
+            TOPIC_PD_IN_EXT,
+            json.dumps({'raw_hex': '034b'}),
+        )
+        assert _spin_until(
+            executor,
+            lambda: latest_ros_state['data']['state'] == 'GRIP_VERIFIED',
+        )
+        assert latest_ros_state['data']['gripper_closed'] == 1
+        assert latest_ros_state['data']['part_gripped'] == 1
+
+        test_client.publish(
+            TOPIC_PD_IN_EXT,
+            json.dumps({'raw_hex': '0132'}),
+        )
+        assert _spin_until(
+            executor,
+            lambda: latest_ros_state['data']['state'] == 'CLOSED'
+            and latest_ros_state['data']['part_gripped'] == 0,
+        )
+
+        # Out-of-range write on index 64 and unknown index read 999 rejected cleanly
+        test_client.publish(
+            TOPIC_PARAM_WRITE_REQ,
+            json.dumps({'index': 64, 'subindex': 0, 'value': 150, 'request_id': 'w-64-bad'}),
+        )
+        assert _spin_until(
+            executor,
+            lambda: mqtt_events['write_resp'] is not None
+            and mqtt_events['write_resp'].get('request_id') == 'w-64-bad',
+        )
+        assert mqtt_events['write_resp']['ok'] is False
+
+        test_client.publish(
+            TOPIC_PARAM_READ_REQ,
+            json.dumps({'index': 999, 'subindex': 0, 'request_id': 'r-999'}),
+        )
+        assert _spin_until(
+            executor,
+            lambda: mqtt_events['read_resp'] is not None
+            and mqtt_events['read_resp'].get('request_id') == 'r-999',
+        )
+        assert mqtt_events['read_resp']['ok'] is False
+
+        # 7. Default IODD path resolution & vendor XML precedence over synthetic fixture
+        import shutil
+        import tempfile
         from ur5e_pick_place.gripper_iodd_node import _resolve_default_iodd_path
+
         path_sim, src_sim = _resolve_default_iodd_path(True)
         assert path_sim.endswith('synthetic_iodd_fixture.xml')
         assert src_sim == 'synthetic_fixture'
         path_strict, src_strict = _resolve_default_iodd_path(False)
         assert path_strict.endswith('TwoGrip-TG200-IODD1.1.xml')
         assert src_strict == 'none'
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            vendor_xml = Path(tmpdir) / 'TwoGrip-TG200-IODD1.1.xml'
+            shutil.copyfile(FIXTURE_PATH, vendor_xml)
+            resolved_p, resolved_src = _resolve_default_iodd_path(True, extra_search_dirs=[tmpdir])
+            assert resolved_p == str(vendor_xml)
+            assert resolved_src == 'vendor_iodd'
     finally:
         test_client.loop_stop()
         test_client.disconnect()

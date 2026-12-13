@@ -29,18 +29,27 @@ TOPIC_PARAM_WRITE_REQ = 'twogrip/param/write/request'
 TOPIC_PARAM_WRITE_RESP = 'twogrip/param/write/response'
 
 
-def _resolve_default_iodd_path(simulation_mode: bool) -> tuple[str, str]:
+def _resolve_default_iodd_path(
+    simulation_mode: bool,
+    extra_search_dirs: Optional[List[str]] = None,
+) -> tuple[str, str]:
     """Resolve vendor IODD XML or explicit synthetic simulation fallback when enabled."""
-    search_dirs: List[str] = []
-    try:
-        pkg_share = get_package_share_directory('ur5e_pick_place')
-        search_dirs.append(os.path.join(pkg_share, 'config', 'iodd'))
-    except Exception:
-        pkg_share = ''
+    search_dirs: List[str] = list(extra_search_dirs or [])
+    if not search_dirs:
+        try:
+            pkg_share = get_package_share_directory('ur5e_pick_place')
+            search_dirs.append(os.path.join(pkg_share, 'config', 'iodd'))
+        except Exception:
+            pkg_share = ''
 
-    src_iodd = '/ros2_ws/src/ur5e_pick_place/config/iodd'
-    if os.path.isdir(src_iodd) and src_iodd not in search_dirs:
-        search_dirs.insert(0, src_iodd)
+        src_iodd = '/ros2_ws/src/ur5e_pick_place/config/iodd'
+        if os.path.isdir(src_iodd) and src_iodd not in search_dirs:
+            search_dirs.insert(0, src_iodd)
+    else:
+        try:
+            pkg_share = get_package_share_directory('ur5e_pick_place')
+        except Exception:
+            pkg_share = ''
 
     for directory in search_dirs:
         preferred = os.path.join(directory, 'TwoGrip-TG200-IODD1.1.xml')
