@@ -1,4 +1,42 @@
-﻿commit 68dafa5c584faa31959090e8f42c5669f6423d1e
+﻿commit 1fa1a83e6b8643e95feca9c516cf599f2aeb3552
+Author: siddhi <siddhishendge280@example.com>
+Date:   Sun Dec 13 18:08:31 2026 +0530
+
+    docs: update architecture, audit, compatibility, and test reports for single container
+
+ README.md                               | 32 ++++++++++++++++----------------
+ docs/dependency_compatibility_report.md |  4 ++--
+ docs/final_requirements_audit.md        | 15 +++++++--------
+ docs/mqtt_protocol.md                   |  2 +-
+ docs/system_architecture.md             |  8 ++++----
+ docs/testing_report.md                  |  8 ++++----
+ 6 files changed, 34 insertions(+), 35 deletions(-)
+
+commit 7743a742715b465719bf473bafd549ad60c6be3e
+Author: siddhi <siddhishendge280@example.com>
+Date:   Sun Dec 13 18:08:30 2026 +0530
+
+    feat(docker): consolidate Mosquitto and ROS 2 stack into a single supervised container
+
+ docker-compose.yml                                 | 32 +++-----
+ docker/Dockerfile                                  |  8 +-
+ docker/entrypoint.sh                               | 90 +++++++++++++++++++++-
+ mosquitto/config/mosquitto.conf                    |  9 ++-
+ .../src/ur5e_pick_place/config/gripper_params.yaml |  2 +-
+ .../ur5e_pick_place/test/test_gripper_node_ros.py  |  2 +-
+ .../ur5e_pick_place/gripper_iodd_node.py           |  2 +-
+ 7 files changed, 112 insertions(+), 33 deletions(-)
+
+commit 0e70d061e88f458ddb4c56fa27cb8acd031a52b6
+Author: siddhi <siddhishendge280@example.com>
+Date:   Sun Dec 13 15:44:35 2026 +0530
+
+    docs: refresh git_commit_history.txt
+
+ git_commit_history.txt | 37 ++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 36 insertions(+), 1 deletion(-)
+
+commit 68dafa5c584faa31959090e8f42c5669f6423d1e
 Author: siddhi <siddhishendge280@example.com>
 Date:   Sun Dec 13 15:44:34 2026 +0530
 
