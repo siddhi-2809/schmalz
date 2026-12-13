@@ -2,6 +2,7 @@
 ros2_ws/build/
 ros2_ws/install/
 ros2_ws/log/
+ros2_ws/.colcon/
 
 # Python
 __pycache__/
@@ -9,9 +10,18 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 
-# Mosquitto runtime data & logs
+# Mosquitto runtime data, logs & credentials
 mosquitto/data/
 mosquitto/log/
+*.log
+*.tmp
+*.bak
+.env
+.env.*
+*.pem
+*.key
+*.crt
+*.p12
 
 # IDE / OS
 .vscode/

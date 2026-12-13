@@ -1,110 +1,199 @@
-# UR5e Pick-and-Place ROS 2 Lyrical System
+# UR5e Pick-and-Place System (ROS 2 Lyrical Luth)
 
-Containerized ROS 2 Lyrical Luth pick-and-place application for a simulated Universal Robots UR5e arm with Gazebo, MoveIt 2, Mosquitto MQTT, TF2, and dynamic IODD gripper integration.
+## 1. Project Overview
 
-## Project Structure
+Containerized ROS 2 Lyrical Luth pick-and-place application for a simulated Universal Robots UR5e manipulator using Gazebo Jetty (`ur_simulation_gz`), MoveIt 2, TF2 coordinate transforms, simulated 3D vision detections, Eclipse Mosquitto MQTT, and dynamic IODD 1.1 XML gripper configuration.
+
+> **Important hardware note:** `TwoGrip-TG200-IODD1.1.xml` is not included in this repository. Hardware-specific IODD bit packing is disabled unless the actual XML file is provided; simulation runs use an explicitly labeled `simulation_adapter` mode and synthetic XML test fixtures.
+
+## 2. Architecture Diagram
+
+See full details in [docs/system_architecture.md](docs/system_architecture.md).
+
+```text
+[Mosquitto :1883] <---MQTT---> [gripper_iodd_node] <---> [pick_place_node (15-step FSM)]
+                                                                 ^           |
+[vision_publisher_node] ---(/vision/detections + TF2)------------+           |
+                                                                             v
+[Gazebo Jetty (UR5e + Workcell)] <---(FollowJointTrajectory)--- [MoveIt 2 move_group]
+```
+
+**Implemented ROS 2 Python nodes (`rclpy`):**
+1. `vision_publisher_node`: Simulated 3D object detector with scenario injection, confidence filtering, TF2 transformation, and RViz markers.
+2. `gripper_iodd_node`: Dynamic `defusedxml` IODD 1.1 parser, state machine, parameter permission store, and Mosquitto MQTT bridge.
+3. `pick_place_node`: 15-step pick-and-place state machine using TF2, MoveIt 2 IK/planning/collision checking, grip verification, and retry/safety aborts.
+
+## 3. Technology Stack
+
+- **OS / ROS 2:** Ubuntu 26.04 (`Resolute Raccoon`), ROS 2 Lyrical Luth (`osrf/ros:lyrical-desktop`)
+- **Simulation & Motion Planning:** Gazebo Sim 10.7.0 (Jetty), `ur_simulation_gz`, `ur_description`, `ur_moveit_config`, `gz_ros2_control`, `joint_trajectory_controller`, MoveIt 2
+- **Middleware & Comms:** `rclpy`, `tf2_ros`, `tf2_geometry_msgs`, `vision_msgs`, `moveit_msgs`, Eclipse Mosquitto 2.x, `python3-paho-mqtt` (v2.x), `python3-defusedxml`
+
+## 4. Folder Structure
 
 ```text
 sclazcam/
 ├── docker/
-│   ├── Dockerfile                  # ROS 2 Lyrical + UR5e Gazebo + MoveIt 2 + vision_msgs + Python deps
-│   └── entrypoint.sh               # Sources ROS workspace and execs target with signal forwarding
-├── docker-compose.yml              # Mosquitto MQTT broker + ROS 2 app (headless default)
-├── docker-compose.gui.yml          # Optional X11/WSLg GUI override
+│   ├── Dockerfile
+│   └── entrypoint.sh
+├── docker-compose.yml              # Headless single-command stack (Mosquitto + ros2_app)
+├── docker-compose.gui.yml          # Optional X11/WSLg GUI override (Gazebo GUI + RViz2)
 ├── docs/
-│   └── dependency_compatibility_report.md
-├── mosquitto/
-│   └── config/
-│       └── mosquitto.conf          # Mosquitto 2.x listener 1883 + allow_anonymous true
-└── ros2_ws/
-    └── src/
-        └── ur5e_pick_place/
-            ├── config/
-            │   ├── iodd/           # Place TwoGrip-TG200-IODD1.1.xml here
-            │   └── vision_params.yaml
-            ├── launch/
-            │   └── vision.launch.py
-            ├── resource/
-            ├── test/
-            │   ├── test_vision_core.py
-            │   └── test_vision_node_ros.py
-            ├── ur5e_pick_place/
-            │   ├── __init__.py
-            │   ├── vision_core.py
-            │   └── vision_publisher_node.py
-            ├── package.xml
-            ├── setup.cfg
-            └── setup.py
+│   ├── dependency_compatibility_report.md
+│   ├── live_simulation_verification_report.md
+│   ├── mqtt_protocol.md
+│   ├── system_architecture.md
+│   └── testing_report.md
+├── git_commit_history.txt
+├── mosquitto/config/mosquitto.conf
+└── ros2_ws/src/ur5e_pick_place/
+    ├── config/
+    │   ├── iodd/README.md          # Place TwoGrip-TG200-IODD1.1.xml here
+    │   ├── gripper_params.yaml
+    │   ├── pick_place_params.yaml
+    │   └── vision_params.yaml
+    ├── launch/
+    │   ├── pick_place.launch.py    # Full integrated simulation + 3 nodes
+    │   └── vision.launch.py        # Standalone vision node
+    ├── test/
+    │   ├── fixtures/synthetic_iodd_fixture.xml
+    │   ├── test_gripper_core.py
+    │   ├── test_gripper_node_ros.py
+    │   ├── test_iodd_parser.py
+    │   ├── test_pick_place_core.py
+    │   ├── test_pick_place_node_ros.py
+    │   ├── test_vision_core.py
+    │   ├── test_vision_node_ros.py
+    │   └── test_workcell_assets.py
+    ├── ur5e_pick_place/
+    │   ├── gripper_core.py
+    │   ├── gripper_iodd_node.py
+    │   ├── iodd_parser.py
+    │   ├── pick_place_core.py
+    │   ├── pick_place_node.py
+    │   ├── vision_core.py
+    │   └── vision_publisher_node.py
+    ├── urdf/ur5e_workcell.urdf.xacro
+    ├── worlds/pick_place_workcell.sdf
+    ├── package.xml
+    ├── setup.cfg
+    └── setup.py
 ```
 
-## Vision Node (`vision_publisher_node`)
+## 5. Installation and Docker Setup
 
-### Coordinate Frames
-
-- **`base_link`** (Robot Base Frame): UR5e manipulator base reference frame (`X` forward, `Y` left, `Z` up).
-- **`camera_color_optical_frame`** (Camera Optical Frame): Overhead camera optical frame following ROS REP-103 (`+X` right, `+Y` down, `+Z` forward along optical axis).
-- **TF2 Transform (`base_link` -> `camera_color_optical_frame`)**:
-  - Default static mount in `config/vision_params.yaml`: translation `(0.50, 0.00, 1.10)` m, orientation `(qx=1.0, qy=0.0, qz=0.0, qw=0.0)` ($R_x(\pi)$, pointing straight down at the workbench).
-  - `vision_publisher_node` broadcasts this static TF when `publish_static_camera_tf:=true` and transforms every detection from `camera_color_optical_frame` to `base_link` using `tf2_ros.Buffer` and `tf2_geometry_msgs`.
-
-### Published Topics & Message Types
-
-| Topic | Message Type | Frame | Description |
-|---|---|---|---|
-| `/vision/detections` | `vision_msgs/msg/Detection3DArray` | `camera_color_optical_frame` | All simulated detections in the active scenario with `id`, `class_id`, `score` (confidence), and 3D pose in camera coordinates. |
-| `/vision/candidate_pose` | `geometry_msgs/msg/PoseStamped` | `base_link` | Highest-confidence valid detection inside the UR5e workspace, transformed via TF2. Not published if no candidate is valid. |
-| `/vision/candidate_poses` | `geometry_msgs/msg/PoseArray` | `base_link` | All valid, in-workspace candidate poses transformed into `base_link` via TF2. |
-| `/vision/detection_status` | `std_msgs/msg/String` | N/A (JSON) | Per-object diagnostic JSON containing `object_id`, `camera_frame_id`, `base_frame_id`, `camera_pose`, `base_pose`, `confidence`, `valid`, and `validity_status` (`VALID`, `LOW_CONFIDENCE`, `INVALID_DETECTION`, `OUT_OF_WORKSPACE`, `TF_UNAVAILABLE`). |
-| `/vision/markers` | `visualization_msgs/msg/MarkerArray` | `base_link` | Color-coded RViz cube markers (green = valid, yellow = low confidence, red = invalid / out of workspace). |
-
-### Configurable Parameters & Scenarios
-
-Defined in [vision_params.yaml](ros2_ws/src/ur5e_pick_place/config/vision_params.yaml):
-
-- `scenario` (`string`, default `"all"`): `"all"`, `"valid"`, `"low_confidence"`, `"invalid"`, `"out_of_workspace"` (supports live updates via `ros2 param set`).
-- `confidence_threshold` (`double`, default `0.70`): Minimum confidence in `[0.0, 1.0]` required for a valid candidate.
-- `publish_rate_hz` (`double`, default `2.0`): Detection publishing frequency.
-- `camera_frame_id` (`string`, default `"camera_color_optical_frame"`), `base_frame_id` (`string`, default `"base_link"`).
-- `publish_static_camera_tf` (`bool`, default `true`): Set `false` when an external URDF/TF broadcaster supplies the camera transform.
-- `workspace_bounds.*`: Cartesian (`x_min/max`, `y_min/max`, `z_min/max`) and radial (`r_min/max`) reachability limits in `base_link`.
-
-## Prerequisites & Setup
-
-1. Place `TwoGrip-TG200-IODD1.1.xml` in `ros2_ws/src/ur5e_pick_place/config/iodd/TwoGrip-TG200-IODD1.1.xml` (required for upcoming gripper implementation).
-2. Build and start the container stack (headless):
-   ```bash
-   docker compose up --build
+1. Install **Docker Desktop** (Windows WSL2 backend) or Docker Engine + Compose v2 on Linux.
+2. **Windows OneDrive note:** OneDrive Files On-Demand (`CldFlt`) applies NTFS reparse tags (`0x9000a01a`) that can cause BuildKit `invalid file request` errors. Either keep the project outside OneDrive (e.g. `C:\Projects\sclazcam`) or pin/refresh local copies before building:
+   ```powershell
+   cmd /c "attrib +P -U C:\Users\siddh\OneDrive\Desktop\sclazcam\* /s /d"
    ```
-   Or with GUI enabled on Linux/WSLg:
-   ```bash
-   docker compose -f docker-compose.yml -f docker-compose.gui.yml up --build
-   ```
-3. Stop cleanly with `Ctrl+C` or `docker compose down`.
 
-## Testing the Vision Node
+## 6. Build Commands
 
-### Run Unit Tests (Host or Container)
+```powershell
+# Build both services (or ros2_app specifically)
+docker compose build ros2_app
+```
 
-- Pure-Python unit tests (from `ros2_ws/src/ur5e_pick_place`):
-  ```bash
-  python -m pytest test/test_vision_core.py -v
-  ```
-- Full ROS 2 Lyrical test suite inside Docker:
-  ```bash
-  docker compose run --rm ros2_app colcon test --packages-select ur5e_pick_place --event-handlers console_direct+
-  ```
+Verified container image sizes:
+- `sclazcam-ros2_app:latest`: `9.99 GB` (`osrf/ros:lyrical-desktop` + Gazebo Jetty + MoveIt 2 + UR5e simulation packages)
+- `eclipse-mosquitto:2`: `42.4 MB`
 
-### Run & Inspect `vision_publisher_node` Inside Docker
+## 7. Launch Commands
 
-```bash
-# Terminal 1: Start Mosquitto + vision_publisher_node
+```powershell
+# Fresh clone or one-command headless startup (Mosquitto + UR5e Gazebo + MoveIt 2 + all 3 nodes; Ctrl+C stops cleanly)
 docker compose up --build
 
-# Terminal 2: Inspect topics and switch scenarios
-docker compose exec ros2_app ros2 topic echo /vision/candidate_pose --once
-docker compose exec ros2_app ros2 topic echo /vision/detection_status --once
-docker compose exec ros2_app ros2 param set /vision_publisher_node scenario low_confidence
-docker compose exec ros2_app ros2 param set /vision_publisher_node confidence_threshold 0.96
+# Start without rebuilding on subsequent runs
+docker compose up
+
+# Optional GUI mode (Gazebo GUI + RViz2 on Linux / WSLg X11)
+docker compose -f docker-compose.yml -f docker-compose.gui.yml up --build
+
+# Standalone vision node only
+docker compose run --rm ros2_app ros2 launch ur5e_pick_place vision.launch.py scenario:=all
+
+# Clean shutdown
+docker compose down
 ```
 
-See [docs/dependency_compatibility_report.md](docs/dependency_compatibility_report.md) for package compatibility details and verification status.
+## 8. MQTT Topic Documentation
+
+See [docs/mqtt_protocol.md](docs/mqtt_protocol.md) for full schemas.
+
+| Topic | Direction | Purpose |
+|---|---|---|
+| `twogrip/process_data/out` | `gripper_iodd_node` -> Gripper | Cyclic `ProcessDataOut` (`open_cmd`, `close_cmd`, `gripping_force`) |
+| `twogrip/process_data/in` | Gripper -> `gripper_iodd_node` | Cyclic `ProcessDataIn` (`state`, `gripper_closed`, `part_gripped`, `cycle_counter`) |
+| `twogrip/process_data/in/external` | IO-Link Master -> Node | External `ProcessDataIn` feedback input |
+| `twogrip/command` | Client -> `gripper_iodd_node` | JSON `OPEN`, `CLOSE`, `RESET` commands |
+| `twogrip/status` | `gripper_iodd_node` -> Client | Command ack / duplicate / conflict / malformed JSON error |
+| `twogrip/param/read/request` / `response` | Acyclic | Read IODD parameter by `(index, subindex)` |
+| `twogrip/param/write/request` / `response` | Acyclic | Write IODD parameter enforcing `ro`/`rw` and datatype bounds |
+
+## 9. Example MQTT Payloads
+
+- **Write `GrippingForce` (index `64`, `rw`):**
+  `{"index": 64, "subindex": 0, "value": 75, "request_id": "w-64"}`
+- **Attempted write to `CycleCounter` (index `65`, `ro` -> rejected):**
+  `{"index": 65, "subindex": 0, "value": 10, "request_id": "w-65"}` -> `{"ok": false, "reason": "Write rejected: parameter CycleCounter (65.0) is read-only", ...}`
+- **Command:** `{"command": "CLOSE", "command_id": "cmd-001"}`
+
+## 10. Gripper State Machine
+
+`DISCONNECTED` ↔ `IDLE` → `OPENING` → `IDLE`
+`IDLE` → `CLOSING` → `GRIP_VERIFIED` (`GripperClosed=1, PartGripped=1`) **or** `CLOSED` (`GripperClosed=1, PartGripped=0`)
+Any timeout / missing IODD (when `simulation_mode=false`) → `ERROR` (`RESET` returns to `IDLE`).
+
+## 11. Pick-and-Place State Machine
+
+15-step sequence: `HOME` → `DETECTION` → `VALIDATE_DETECTION` → `TRANSFORM_CAMERA_TO_BASE` → `CHECK_REACHABILITY` → `MOVE_TO_PRE_GRASP` → `MOVE_TO_GRASP` → `CLOSE_GRIPPER` → `VERIFY_GRIP` → (`RETRY_GRASP` on empty grasp) → `LIFT_OBJECT` → `MOVE_TO_PLACE` → `OPEN_GRIPPER` → `VERIFY_RELEASE` → `RETREAT` → `RETURN_HOME` → `COMPLETED` (or `ABORTED` / `ERROR`).
+
+## 12. Failure-Handling Behavior
+
+- **Vision filtering:** Rejects `raw_valid=false`, NaN/non-unit quaternions, `confidence < confidence_threshold`, missing TF2 transforms, and out-of-workspace targets.
+- **Empty grasp (`GripperClosed=1, PartGripped=0`):** Never lifts; logs failure, reopens gripper, retries (`RETRY_GRASP`), verifies again, and aborts safely (`RETREAT` + `ABORTED`) if retry fails.
+- **MQTT disconnect / malformed payloads:** `gripper_iodd_node` transitions to `DISCONNECTED`; `pick_place_node` aborts immediately (`ERROR`).
+- **MoveIt IK / planning failure / E-stop:** Aborts safely without executing unsafe motions.
+
+## 13. Test Commands and Actual Results
+
+```powershell
+# 1. Host unit tests (26/26 passed)
+$env:PYTHONPATH = "ros2_ws\src\ur5e_pick_place"
+python -m unittest ros2_ws/src/ur5e_pick_place/test/test_vision_core.py ros2_ws/src/ur5e_pick_place/test/test_iodd_parser.py ros2_ws/src/ur5e_pick_place/test/test_gripper_core.py ros2_ws/src/ur5e_pick_place/test/test_pick_place_core.py ros2_ws/src/ur5e_pick_place/test/test_workcell_assets.py -v
+
+# 2. Full ROS 2 + Mosquitto integration & unit suite inside Docker (29/29 passed)
+docker compose run --rm ros2_app bash -c "colcon test --packages-select ur5e_pick_place --event-handlers console_direct+ && colcon test-result --verbose"
+
+# 3. Edge-case vision scenario checks (valid | low_confidence | invalid | out_of_workspace | all)
+docker compose run --rm ros2_app ros2 launch ur5e_pick_place vision.launch.py scenario:=low_confidence
+
+# 4. Trigger repeated cycle or simulate failed empty grasp while pick_place.launch.py is running
+docker compose exec ros2_app ros2 topic pub --once /pick_place/trigger std_msgs/msg/String "{data: 'START'}"
+docker compose exec ros2_app ros2 topic pub --once /gripper/sim_object_present std_msgs/msg/Bool "{data: false}"
+docker compose exec ros2_app ros2 topic pub --once /pick_place/emergency_stop std_msgs/msg/Bool "{data: true}"
+
+# 5. Verify MQTT parameter permissions against live Mosquitto (index 64 rw accepted, index 65 ro rejected)
+docker compose exec mosquitto mosquitto_pub -h localhost -p 1883 -t twogrip/param/write/request -m '{"index":64,"subindex":0,"value":75,"request_id":"w-64"}'
+docker compose exec mosquitto mosquitto_pub -h localhost -p 1883 -t twogrip/param/write/request -m '{"index":65,"subindex":0,"value":99,"request_id":"w-65"}'
+```
+
+Executed results are recorded in [docs/testing_report.md](docs/testing_report.md) and [docs/live_simulation_verification_report.md](docs/live_simulation_verification_report.md):
+- `colcon test`: **29/29 passed** (`0` errors, `0` failures, `0` skipped).
+- Live Gazebo + MoveIt 2 + Mosquitto verification: **2 consecutive pick-and-place cycles reached `COMPLETED`** (`elbow_joint` max tracking error `0.006448 rad` and `0.006078 rad`, `20/20` MoveIt trajectories succeeded, `0` `PATH_TOLERANCE_VIOLATED`), and the **failed-grasp scenario retried (`RETRY_GRASP`) and aborted safely (`ABORTED`) without lifting an empty gripper**.
+
+## 14. Known Limitations
+
+- **Actual `TwoGrip-TG200-IODD1.1.xml` integration is PENDING**: the vendor IODD file has not been supplied in `ros2_ws/src/ur5e_pick_place/config/iodd/`, so actual vendor `ProcessDataOut`/`ProcessDataIn` bit offsets, parameter limits, and physical IO-Link hardware compatibility remain unverified. Dynamic XML parsing is currently verified only against `test/fixtures/synthetic_iodd_fixture.xml`.
+- **Simulated gripper adapter**: without a physical IO-Link master or TwoGrip hardware plugin, Gazebo runs with an explicit `simulation_adapter` geometry on `tool0` (`gripper_tcp` at `+0.14 m`) where part presence is controlled via `/gripper/sim_object_present` and `force_empty_grasp`.
+- **Docker image footprint**: `sclazcam-ros2_app:latest` is `9.99 GB` due to `osrf/ros:lyrical-desktop`, Gazebo Jetty, MoveIt 2, and UR5e simulation dependencies.
+
+## 15. How to Supply the Real IODD XML
+
+1. Place the official file at `ros2_ws/src/ur5e_pick_place/config/iodd/TwoGrip-TG200-IODD1.1.xml`.
+2. Rebuild (`docker compose build ros2_app`) or mount `config/`, and run with `simulation_mode:=false` for strict IODD-driven operation:
+   ```powershell
+   docker compose run --rm ros2_app ros2 launch ur5e_pick_place pick_place.launch.py simulation_mode:=false
+   ```

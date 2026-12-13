@@ -2,42 +2,35 @@
 
 ## 1. Platform & Base Image Alignment
 
-| Component | Target Version / Image | Notes & Compatibility |
-|---|---|---|
-| Host Container OS | Ubuntu 26.04 LTS (`Resolute Raccoon`) | Tier-1 supported OS for ROS 2 Lyrical Luth. |
-| ROS 2 Distribution | ROS 2 Lyrical Luth (`lyrical`, May 2026 LTS) | Base container image: `osrf/ros:lyrical-desktop`. |
-| Gazebo Simulator | Gazebo Jetty (`ros_gz` / `gz-sim`) | Official Gazebo pairing for ROS 2 Lyrical Luth. |
-| MQTT Broker | Eclipse Mosquitto 2.x (`eclipse-mosquitto:2`) | Separate Compose service on internal Docker network; requires explicit `listener 1883` and `allow_anonymous true` in `mosquitto.conf` (breaking change since Mosquitto 2.0). |
+| Component | Target Version / Image | Verified Status | Notes & Findings |
+|---|---|---|---|
+| Container OS | Ubuntu 26.04 LTS (`Resolute Raccoon`) | Verified in Docker build | Tier-1 platform for ROS 2 Lyrical Luth. |
+| ROS 2 Distribution | ROS 2 Lyrical Luth (`lyrical`) | Verified in Docker build & `colcon test` | Base image: `osrf/ros:lyrical-desktop`. |
+| Gazebo Simulator | Gazebo Sim `10.7.0` (Jetty) | Verified live in container | Launched headless (`-s -r`) via `ur_simulation_gz`. |
+| MQTT Broker | Eclipse Mosquitto 2.x (`eclipse-mosquitto:2`) | Verified live in Docker Compose | Requires explicit `listener 1883` and `allow_anonymous true` in `mosquitto.conf`. |
 
 ## 2. Core ROS 2 & Simulation Dependencies
 
-| Package / Dependency | Source | Why It Is Needed | ROS 2 Lyrical Compatibility & Notes |
+| Package / Dependency | Source | Why It Is Needed | Lyrical Compatibility Findings |
 |---|---|---|---|
-| `rclpy` | `osrf/ros:lyrical-desktop` | Python client library for all three ROS 2 nodes (`vision_publisher_node`, `gripper_iodd_node`, `pick_place_node`). | Native core package in Lyrical. |
-| `ur_simulation_gz` | `ros-lyrical-ur-simulation-gz` (apt) or `Universal_Robots_ROS2_GZ_Simulation` (`ur_simulation_gz.lyrical.repos`) | Genuine UR5e physics simulation in Gazebo (`ur_sim_control.launch.py`, `ur_sim_moveit.launch.py`). | Upstream repo provides `ur_simulation_gz.lyrical.repos` targeting `rolling`/`main`/`ros2` branches for Lyrical. If a given apt mirror lacks the binary deb, overlay-build from `ur_simulation_gz.lyrical.repos`. |
-| `ur_description` | `ros-lyrical-ur-description` | UR5e URDF/Xacro kinematic, visual, and collision models. | Lyrical schema expects updated `visual_parameters.yaml` / absolute config paths in launch overrides. |
-| `ur_moveit_config` | `ros-lyrical-ur-moveit-config` | SRDF semantic model, kinematics (`kinematics.yaml`), and MoveIt controller mappings for UR5e. | Compatible with `ur_simulation_gz` via `ur_type:=ur5e`. |
-| `moveit` & `moveit_msgs` | `ros-lyrical-moveit`, `ros-lyrical-moveit-msgs` | Motion planning (`move_group` server) and action/service interfaces (`MoveGroup`, `ExecuteTrajectory`, `GetPositionIK`, `ApplyPlanningScene`). | Using `moveit_msgs` action/service clients in `rclpy` avoids embedding a second `moveit_cpp` instance alongside `ur_sim_moveit.launch.py`'s `move_group` node. |
-| `ros_gz` & `gz_ros2_control` | `ros-lyrical-ros-gz`, `ros-lyrical-gz-ros2-control` | Bridges Gazebo Jetty simulation time (`/clock`), entities, and `ros2_control` hardware interfaces. | Official Lyrical / Gazebo Jetty integration stack. |
-| `controller_manager` & `joint_trajectory_controller` | `ros-lyrical-controller-manager`, `ros-lyrical-joint-trajectory-controller` | Executes planned UR5e joint trajectories in Gazebo `ros2_control`. | In ROS 2 Lyrical UR tooling, upstream `joint_trajectory_controller` is used natively instead of legacy scaled trajectory controller workarounds. |
-| `tf2_ros` & `tf2_geometry_msgs` | `ros-lyrical-tf2-ros`, `ros-lyrical-tf2-geometry-msgs` | Transforms simulated camera-frame object poses into the robot base frame (`base_link` / `world`) using `Buffer`, `TransformListener`, and `buffer.transform()`. | Native Lyrical packages; `tf2_geometry_msgs` registers `PoseStamped` transform support in Python. |
-| `vision_msgs` | `ros-lyrical-vision-msgs` | Standard 3D detection message definitions (`Detection3DArray`, `Detection3D`, `ObjectHypothesisWithPose`) published by `vision_publisher_node`. | Native ROS 2 Lyrical apt package (`ros-lyrical-vision-msgs`). |
+| `rclpy` | `osrf/ros:lyrical-desktop` | Python client library for all three nodes. | Runs on Python `3.14.4` in Ubuntu 26.04. Added `RuntimeError` shutdown guard for `SIGINT` race during `take_message` teardown. |
+| `ur_simulation_gz` | `ros-lyrical-ur-simulation-gz` (`3.0.0-1resolute`) | Genuine UR5e Gazebo simulation (`ur_sim_control.launch.py`). | Installs cleanly from `packages.ros.org`. Uses `joint_trajectory_controller` natively. |
+| `ur_description` | `ros-lyrical-ur-description` | UR5e kinematic/visual/collision Xacro (`ur_macro.xacro`). | `base_link` and `base` differ by $180^\circ$ yaw (`q=(0,0,1,0)`); `tool0` downward orientation at `HOME` is `q=(-0.70710678, 0.70710678, 0, 0)`. |
+| `ur_moveit_config` | `ros-lyrical-ur-moveit-config` (`6.3.1-1resolute`) | SRDF (`ur_manipulator` group), kinematics, OMPL, and `ur_moveit.launch.py`. | **Critical finding:** `ur_moveit.launch.py` invokes `ur_robot_driver/wait_for_robot_description`, which is not pulled as an apt dependency of `ur_moveit_config`—explicitly added `ros-lyrical-ur-robot-driver`. |
+| `ur_robot_driver` | `ros-lyrical-ur-robot-driver` (`6.3.1-1resolute`) | Provides `wait_for_robot_description` required by `ur_moveit.launch.py`. | Verified in container launch. |
+| `moveit` & `moveit_msgs` | `ros-lyrical-moveit`, `ros-lyrical-moveit-msgs` (`2.15.2`) | `move_group` server, `/compute_ik`, `/compute_fk`, `/apply_planning_scene`, `/move_action`. | Tested live with OMPL `RRTConnect` and Gazebo `joint_trajectory_controller`. |
+| `ros_gz` & `gz_ros2_control` | `ros-lyrical-ros-gz` (`3.0.12`), `ros-lyrical-gz-ros2-control` (`3.0.9`) | Bridges `/clock` and Gazebo `ros2_control` hardware interfaces. | Verified `joint_state_broadcaster` and `joint_trajectory_controller` active. |
+| `ros2controlcli` | `ros-lyrical-ros2controlcli` (`6.14.0`) | Provides `ros2 control list_controllers` CLI verification. | Installed explicitly in `Dockerfile`. |
+| `tf2_ros` & `tf2_geometry_msgs` | `ros-lyrical-tf2-ros`, `ros-lyrical-tf2-geometry-msgs` | Camera-to-base transforms (`Buffer`, `TransformListener`). | Verified in unit/ROS tests and live Gazebo TF tree. |
+| `vision_msgs` | `ros-lyrical-vision-msgs` | `Detection3DArray`, `Detection3D`, `ObjectHypothesisWithPose`. | **Critical finding:** `apt-get upgrade -y` is required in `Dockerfile` before installing `ros-lyrical-vision-msgs` so `ros-lyrical-std-msgs` shares the same `rosidl_typesupport_fastrtps_c` ABI (`has_buffer_fields_std_msgs__msg__Header`). |
+| `sensor_msgs`, `shape_msgs`, `control_msgs`, `visualization_msgs` | Base / MoveIt deps | `JointState`, `SolidPrimitive` (MoveIt table collision), `FollowJointTrajectory` probe, RViz markers. | Declared in `package.xml`. |
 
-## 3. Additional Python & System Dependencies (Documented Rationale)
+## 3. Additional Python & System Dependencies
 
-| Dependency | Package | Why It Is Needed | Compatibility / Risk Mitigation |
+| Dependency | Package | Why It Is Needed | Compatibility Findings |
 |---|---|---|---|
-| `paho-mqtt` | `python3-paho-mqtt` (Ubuntu apt) | MQTT client for `gripper_iodd_node` (and any MQTT telemetry/control bridge) to communicate with the Mosquitto broker. | Installed via `apt` (`python3-paho-mqtt`) instead of `pip` to respect Ubuntu 26.04 PEP 668 externally managed Python environments. Note: `paho-mqtt` 2.x requires `mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, ...)` in callbacks. |
-| `defusedxml` | `python3-defusedxml` (Ubuntu apt) | Safe XML parsing of `TwoGrip-TG200-IODD1.1.xml` (protects against XML entity expansion / DTD attacks while preserving standard `ElementTree` API). | Pure Python; installed via `apt` (`python3-defusedxml`). |
-| `mosquitto-clients` | `mosquitto-clients` (Ubuntu apt) | CLI tools (`mosquitto_pub`, `mosquitto_sub`) for container healthchecks and MQTT debugging/verification. | Lightweight standard Ubuntu package. |
-| `pytest` | `python3-pytest` (Ubuntu apt) | Runs automated unit and integration tests for IODD parsing, TF2 math, MQTT state handling, and retry logic. | Standard ROS 2 `ament_python` test runner dependency. |
-| `colcon`, `rosdep`, `vcstool`, `git` | `python3-colcon-common-extensions`, `python3-rosdep`, `python3-vcstool`, `git` | Building the ROS 2 workspace and optionally fetching source overlays if any upstream Lyrical deb lags. | Standard ROS 2 build toolchain. |
-
-## 4. Known Risks & Current Verification Status
-
-1. **Docker Build / Runtime Not Yet Executed Here:**
-   - The Docker environment (`docker/Dockerfile`, `docker-compose.yml`) and package skeleton have been created and checked for structure, but `docker compose up --build` has **not yet been executed** in this environment (the local Docker daemon pipe was not accessible from the sandboxed terminal).
-   - Once built on a host with Docker running, verify `apt-cache policy ros-lyrical-ur-simulation-gz` succeeds against the OSRF apt repository; if any package is temporarily absent from the binary sync, switch that package to source checkout using `Universal_Robots_ROS2_GZ_Simulation`'s `ur_simulation_gz.lyrical.repos`.
-2. **Missing Required Input File (`TwoGrip-TG200-IODD1.1.xml`):**
-   - Inspection of `c:\Users\siddh\OneDrive\Desktop\sclazcam` showed an empty directory; `TwoGrip-TG200-IODD1.1.xml` is **not present**.
-   - Per project rules ("Do not invent IODD bit offsets, parameter indexes or subindices. Parse the actual XML dynamically."), `TwoGrip-TG200-IODD1.1.xml` must be provided and placed in `ros2_ws/src/ur5e_pick_place/config/iodd/TwoGrip-TG200-IODD1.1.xml` before implementing and testing `gripper_iodd_node`.
+| `paho-mqtt` | `python3-paho-mqtt` (apt) | Mosquitto MQTT client in `gripper_iodd_node`. | Uses `paho-mqtt` 2.x `CallbackAPIVersion.VERSION2`; installed via `apt` to respect Ubuntu 26.04 PEP 668. |
+| `defusedxml` | `python3-defusedxml` (apt) | Secure XML parsing of IODD 1.1 files without DTD/XXE exposure. | Installed via `apt`. |
+| `pytest` | `python3-pytest` (apt) | `colcon test` / `pytest` runner. | **Critical finding:** Ubuntu 26.04 `setuptools` removed `tests_require`; `setup.py` must use `extras_require={'test': ['pytest']}` for `colcon test` to discover `pytest` tests. |
+| `mosquitto-clients` | `mosquitto-clients` (apt) | Healthchecks and MQTT CLI inspection. | Installed in `Dockerfile`. |
+| `xacro`, `robot_state_publisher` | Base / UR deps | Expands `ur5e_workcell.urdf.xacro` and publishes `/tf` + `/robot_description`. | Verified live. |
