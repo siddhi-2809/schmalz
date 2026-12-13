@@ -7,6 +7,6 @@ gripper_iodd_node:
     cyclic_rate_hz: 10.0
     sim_part_present: true
     force_empty_grasp: false
-    mqtt_broker: "mosquitto"
+    mqtt_broker: "127.0.0.1"
     mqtt_port: 1883
     mqtt_client_id: "ur5e_gripper_iodd_node"

@@ -39,7 +39,7 @@ def _spin_until(executor, predicate, timeout_sec: float = 5.0) -> bool:
 
 
 def test_gripper_iodd_node_mqtt_and_ros_integration():
-    broker = os.environ.get('MQTT_BROKER', 'mosquitto')
+    broker = os.environ.get('MQTT_BROKER', '127.0.0.1')
     port = int(os.environ.get('MQTT_PORT', '1883'))
 
     rclpy.init(domain_id=43)

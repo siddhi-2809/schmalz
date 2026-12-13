@@ -184,7 +184,7 @@ class GripperIODDNode(Node):
         self.declare_parameter('cyclic_rate_hz', 10.0)
         self.declare_parameter('sim_part_present', True)
         self.declare_parameter('force_empty_grasp', False)
-        self.declare_parameter('mqtt_broker', os.environ.get('MQTT_BROKER', 'mosquitto'))
+        self.declare_parameter('mqtt_broker', os.environ.get('MQTT_BROKER', '127.0.0.1'))
         self.declare_parameter('mqtt_port', int(os.environ.get('MQTT_PORT', '1883')))
         self.declare_parameter('mqtt_client_id', 'ur5e_gripper_iodd_node')
 

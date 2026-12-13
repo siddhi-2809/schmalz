@@ -1,19 +1,4 @@
 services:
-  mosquitto:
-    image: eclipse-mosquitto:2
-    container_name: ur5e_mosquitto
-    ports:
-      - "1883:1883"
-    volumes:
-      - ./mosquitto/config/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
-      - mosquitto_data:/mosquitto/data
-    healthcheck:
-      test: ["CMD", "mosquitto_sub", "-h", "localhost", "-p", "1883", "-t", "$$SYS/broker/uptime", "-C", "1", "-W", "3"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-    restart: unless-stopped
-
   ros2_app:
     build:
       context: .
@@ -21,13 +6,12 @@ services:
     container_name: ur5e_pick_place_app
     init: true
     stop_signal: SIGINT
-    stop_grace_period: 15s
-    depends_on:
-      mosquitto:
-        condition: service_healthy
+    stop_grace_period: 20s
+    ports:
+      - "1883:1883"
     environment:
       - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}
-      - MQTT_BROKER=mosquitto
+      - MQTT_BROKER=127.0.0.1
       - MQTT_PORT=1883
       - DISPLAY=${DISPLAY:-}
       - QT_X11_NO_MITSHM=1
@@ -35,8 +19,10 @@ services:
       - LAUNCH_RVIZ=${LAUNCH_RVIZ:-false}
     volumes:
       - ./ros2_ws/src/ur5e_pick_place/config:/ros2_ws/src/ur5e_pick_place/config:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_pub -h 127.0.0.1 -p 1883 -t healthcheck/ready -n -q 0"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
     command: >
       bash -c "exec ros2 launch ur5e_pick_place pick_place.launch.py gazebo_gui:=${GAZEBO_GUI:-false} launch_rviz:=${LAUNCH_RVIZ:-false}"
-
-volumes:
-  mosquitto_data:

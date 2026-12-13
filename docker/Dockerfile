@@ -30,6 +30,11 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
     ros-lyrical-vision-msgs \
     && rm -rf /var/lib/apt/lists/*
 
+# Install Mosquitto broker in-container on localhost (separate layer preserves ROS base cache)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    mosquitto \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /ros2_ws
 
 # Copy workspace sources and build
@@ -39,8 +44,9 @@ SHELL ["/bin/bash", "-c"]
 RUN source /opt/ros/${ROS_DISTRO}/setup.bash && \
     colcon build --symlink-install
 
+COPY mosquitto/config/mosquitto.conf /etc/mosquitto/mosquitto.conf
 COPY docker/entrypoint.sh /entrypoint.sh
-RUN chmod +x /entrypoint.sh
+RUN sed -i 's/\r$//' /entrypoint.sh /etc/mosquitto/mosquitto.conf && chmod +x /entrypoint.sh
 
 ENTRYPOINT ["/entrypoint.sh"]
 CMD ["bash"]
