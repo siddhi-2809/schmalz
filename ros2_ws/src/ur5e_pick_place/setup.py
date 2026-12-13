@@ -17,6 +17,7 @@ setup(
         (os.path.join('share', package_name, 'config', 'iodd', 'fixtures'), glob('test/fixtures/*.xml')),
         (os.path.join('share', package_name, 'urdf'), glob('urdf/*.xacro')),
         (os.path.join('share', package_name, 'worlds'), glob('worlds/*.sdf')),
+        (os.path.join('share', package_name, 'web_ui'), glob('web_ui/*')),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -32,6 +33,7 @@ setup(
             'vision_publisher_node = ur5e_pick_place.vision_publisher_node:main',
             'gripper_iodd_node = ur5e_pick_place.gripper_iodd_node:main',
             'pick_place_node = ur5e_pick_place.pick_place_node:main',
+            'web_ui_node = ur5e_pick_place.web_ui_node:main',
         ],
     },
 )

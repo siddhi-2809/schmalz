@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UR5e Pick &amp; Place — Industrial Cell HMI</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">UR5e</div>
+        <div>
+          <h1>UR5e Pick &amp; Place HMI</h1>
+          <p class="subtitle">ROS 2 Lyrical &middot; Gazebo Jetty &middot; MoveIt 2 &middot; IO-Link MQTT (127.0.0.1:1883)</p>
+        </div>
+      </div>
+      <div class="top-pills">
+        <span id="pill-sse" class="pill pill-warn">SSE CONNECTING</span>
+        <span id="pill-mqtt" class="pill pill-err">MQTT DOWN</span>
+        <span id="pill-iodd" class="pill pill-warn">IODD: NONE</span>
+        <span id="pill-pp" class="pill pill-info">HOME</span>
+      </div>
+      <div class="top-actions">
+        <button id="btn-start-cycle" class="btn btn-primary" type="button">Run Cycle (START)</button>
+        <button id="btn-estop" class="btn btn-danger" type="button">E-STOP</button>
+      </div>
+    </header>
+
+    <section class="card pipeline-card">
+      <div class="card-head">
+        <h2>15-Step Pick-and-Place State Machine</h2>
+        <div class="meta-line">
+          <span>Object: <strong id="pp-object">--</strong></span>
+          <span>Attempt: <strong id="pp-attempt">0</strong></span>
+          <span>Update: <strong id="srv-time">--:--:--</strong></span>
+        </div>
+      </div>
+      <div id="pipeline-steps" class="pipeline"></div>
+      <div id="pp-reason" class="reason-banner">Waiting for telemetry...</div>
+    </section>
+
+    <main class="grid">
+      <!-- Column 1: Gripper IO-Link & MQTT Status -->
+      <section class="card">
+        <div class="card-head">
+          <h2>IODD Gripper &amp; MQTT Bridge</h2>
+          <span id="grip-state-badge" class="pill pill-warn">DISCONNECTED</span>
+        </div>
+
+        <div class="kpi-row">
+          <div class="kpi">
+            <div class="kpi-label">CycleCounter (65.0 ro)</div>
+            <div id="kpi-cycles" class="kpi-val">0</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">GrippingForce (64.0 rw)</div>
+            <div id="kpi-force" class="kpi-val">50</div>
+          </div>
+        </div>
+
+        <h3 class="subhead">ProcessDataIn / Out Live Bits</h3>
+        <div class="bits-grid">
+          <div id="bit-closed" class="bit-box"><span class="led"></span><span>GripperClosed</span><strong class="bit-val">0</strong></div>
+          <div id="bit-gripped" class="bit-box"><span class="led"></span><span>PartGripped</span><strong class="bit-val">0</strong></div>
+          <div id="bit-fault" class="bit-box"><span class="led"></span><span>Fault</span><strong class="bit-val">0</strong></div>
+          <div id="bit-opencmd" class="bit-box"><span class="led"></span><span>OpenCmd</span><strong class="bit-val">0</strong></div>
+          <div id="bit-closecmd" class="bit-box"><span class="led"></span><span>CloseCmd</span><strong class="bit-val">0</strong></div>
+          <div id="bit-mqtt" class="bit-box"><span class="led"></span><span>MQTT Link</span><strong class="bit-val">0</strong></div>
+        </div>
+
+        <div class="hex-bar">
+          <div><span>PD Out Hex:</span> <code id="pd-out-hex">--</code> (<span id="pd-out-bits">0</span> bits)</div>
+          <div><span>Mode:</span> <code id="grip-mode">--</code> &middot; <code id="grip-source">--</code></div>
+        </div>
+
+        <h3 class="subhead">Gripper &amp; Edge-Case Controls</h3>
+        <div class="btn-row">
+          <button id="btn-grip-open" class="btn btn-sec" type="button">OPEN</button>
+          <button id="btn-grip-close" class="btn btn-sec" type="button">CLOSE</button>
+          <button id="btn-grip-reset" class="btn btn-sec" type="button">RESET</button>
+          <button id="btn-grip-conflict" class="btn btn-warn" type="button" title="Send simultaneous Open+Close flags">Test Conflict</button>
+        </div>
+
+        <div class="sim-toggle-row">
+          <div>
+            <strong>Simulated Part Present</strong>
+            <p class="tiny">Turn OFF before starting a cycle to demonstrate missed grasp &amp; retry abort.</p>
+          </div>
+          <div class="btn-row">
+            <button id="btn-part-on" class="btn btn-ok btn-sm" type="button">Present: ON</button>
+            <button id="btn-part-off" class="btn btn-warn btn-sm" type="button">Present: OFF</button>
+          </div>
+        </div>
+
+        <h3 class="subhead">Acyclic IODD Parameters (MQTT RPC)</h3>
+        <div class="param-row">
+          <input id="input-force" type="number" min="0" max="100" value="50" />
+          <button id="btn-write-force" class="btn btn-primary btn-sm" type="button">Write Force (64)</button>
+          <button id="btn-read-force" class="btn btn-sec btn-sm" type="button">Read 64</button>
+          <button id="btn-write-cycle-ro" class="btn btn-warn btn-sm" type="button" title="Verify read-only rejection on index 65">Test RO Write (65)</button>
+        </div>
+        <div id="param-toast" class="toast">Ready</div>
+      </section>
+
+      <!-- Column 2: Workcell Top-Down View & Robot Joints -->
+      <section class="card">
+        <div class="card-head">
+          <h2>UR5e Workcell Live View (base_link)</h2>
+          <span id="tcp-readout" class="mono">TCP: (--, --, --)</span>
+        </div>
+
+        <div class="canvas-wrap">
+          <svg id="workcell-svg" viewBox="0 0 360 280" width="100%" height="260" aria-label="UR5e Top-Down Workcell">
+            <rect x="0" y="0" width="360" height="280" rx="8" fill="#0b1017" />
+            <!-- Scale: origin base_link at (55, 140), 260 px = 1.0 m -->
+            <circle cx="55" cy="140" r="213" fill="none" stroke="#223044" stroke-dasharray="5 5" stroke-width="1.5" />
+            <circle cx="55" cy="140" r="47" fill="none" stroke="#223044" stroke-dasharray="3 3" stroke-width="1" />
+            <!-- Workbench x in [0.25, 0.85], y in [-0.55, 0.55] -> x: 120..276, y: 140 +/- 143 -->
+            <rect x="120" y="12" width="156" height="256" rx="4" fill="#17212e" stroke="#2f4158" stroke-width="1.5" />
+            <!-- Drop zone marker -->
+            <g id="svg-place-zone">
+              <rect id="svg-place-rect" x="125" y="210" width="42" height="42" rx="4" fill="rgba(34,197,94,0.14)" stroke="#22c55e" stroke-dasharray="3 2" stroke-width="1.5" />
+              <text id="svg-place-label" x="146" y="235" text-anchor="middle" fill="#86efac" font-size="9">PLACE</text>
+            </g>
+            <!-- UR5e base -->
+            <circle cx="55" cy="140" r="11" fill="#1f6feb" stroke="#93c5fd" stroke-width="2" />
+            <text x="55" y="164" text-anchor="middle" fill="#94a3b8" font-size="9">UR5e Base</text>
+            <!-- Dynamic vision detections group -->
+            <g id="svg-detections"></g>
+            <!-- Dynamic TCP crosshair -->
+            <g id="svg-tcp" style="display:none;">
+              <line id="tcp-arm-line" x1="55" y1="140" x2="150" y2="140" stroke="#38bdf8" stroke-width="2.5" stroke-opacity="0.7" />
+              <circle id="tcp-dot" cx="150" cy="140" r="6" fill="#38bdf8" stroke="#e0f2fe" stroke-width="2" />
+            </g>
+          </svg>
+        </div>
+
+        <h3 class="subhead">UR5e Joint Telemetry (/joint_states)</h3>
+        <div id="joints-list" class="joints-list"></div>
+      </section>
+
+      <!-- Column 3: Vision Pipeline & Dynamic Cell Config -->
+      <section class="card">
+        <div class="card-head">
+          <h2>Vision Filtering &amp; Cell Config</h2>
+          <span id="vision-summary" class="mono">0 detections</span>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Object ID</th>
+                <th>Conf</th>
+                <th>Status</th>
+                <th>Base (x, y, z)</th>
+              </tr>
+            </thead>
+            <tbody id="vision-tbody">
+              <tr><td colspan="4" class="muted">Waiting for /vision/detection_status...</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 class="subhead">Vision Scenario &amp; Threshold</h3>
+        <div class="form-grid">
+          <label>Scenario
+            <select id="sel-scenario">
+              <option value="all">all</option>
+              <option value="valid">valid</option>
+              <option value="low_confidence">low_confidence</option>
+              <option value="invalid">invalid</option>
+              <option value="out_of_workspace">out_of_workspace</option>
+            </select>
+          </label>
+          <label>Confidence (&ge;)
+            <input id="input-conf" type="number" step="0.05" min="0.05" max="0.99" value="0.70" />
+          </label>
+        </div>
+        <button id="btn-apply-vision" class="btn btn-sec btn-full" type="button">Apply Vision Filter</button>
+
+        <h3 class="subhead">Dynamic Drop Target &amp; Retry Cap</h3>
+        <div class="form-grid-4">
+          <label>Drop X<input id="input-place-x" type="number" step="0.02" min="0.25" max="0.75" value="0.35" /></label>
+          <label>Drop Y<input id="input-place-y" type="number" step="0.02" min="-0.45" max="0.45" value="-0.35" /></label>
+          <label>Drop Z<input id="input-place-z" type="number" step="0.01" min="0.13" max="0.40" value="0.16" /></label>
+          <label>Retries<input id="input-retries" type="number" step="1" min="0" max="5" value="1" /></label>
+        </div>
+        <button id="btn-apply-pp" class="btn btn-sec btn-full" type="button">Update Drop Pose &amp; Retries</button>
+      </section>
+    </main>
+
+    <section class="card log-card">
+      <div class="card-head">
+        <h2>Live State Transitions &amp; MQTT Audit Log</h2>
+        <span class="tiny">Streamed over Server-Sent Events (/api/events)</span>
+      </div>
+      <div id="event-log" class="event-log"></div>
+    </section>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

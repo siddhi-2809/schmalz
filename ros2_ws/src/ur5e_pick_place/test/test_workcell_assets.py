@@ -61,6 +61,11 @@ class TestWorkcellAssets(unittest.TestCase):
         self.assertTrue(iodd_dir.is_dir())
         self.assertFalse((iodd_dir / 'TwoGrip-TG200-IODD1.1.xml').exists())
 
+    def test_web_ui_static_assets_present(self) -> None:
+        web_dir = PKG_ROOT / 'web_ui'
+        for fname in ('index.html', 'style.css', 'app.js'):
+            self.assertTrue((web_dir / fname).is_file(), f'Missing web_ui/{fname}')
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -5,6 +5,7 @@ import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, TimerAction
+from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -53,6 +54,16 @@ def generate_launch_description() -> LaunchDescription:
         'scenario',
         default_value='all',
         description='Vision detection scenario: all, valid, low_confidence, invalid, out_of_workspace',
+    )
+    launch_web_ui_arg = DeclareLaunchArgument(
+        'launch_web_ui',
+        default_value='true',
+        description='Start lightweight HMI Web UI dashboard on port 8080',
+    )
+    web_ui_port_arg = DeclareLaunchArgument(
+        'web_ui_port',
+        default_value='8080',
+        description='HTTP/SSE port for the Web UI dashboard',
     )
 
     ur_control_launch = IncludeLaunchDescription(
@@ -130,10 +141,25 @@ def generate_launch_description() -> LaunchDescription:
         ],
     )
 
+    web_ui_node = Node(
+        package='ur5e_pick_place',
+        executable='web_ui_node',
+        name='web_ui_node',
+        output='screen',
+        condition=IfCondition(LaunchConfiguration('launch_web_ui')),
+        parameters=[{
+            'use_sim_time': True,
+            'host': '0.0.0.0',
+            'port': ParameterValue(LaunchConfiguration('web_ui_port'), value_type=int),
+            'base_frame_id': 'base_link',
+            'ee_frame_id': 'gripper_tcp',
+        }],
+    )
+
     # Give Gazebo and MoveIt time to spawn robot_state_publisher and controllers cleanly
     delayed_app_nodes = TimerAction(
         period=4.0,
-        actions=[vision_node, gripper_node, pick_place_node],
+        actions=[vision_node, gripper_node, pick_place_node, web_ui_node],
     )
 
     return LaunchDescription([
@@ -143,6 +169,8 @@ def generate_launch_description() -> LaunchDescription:
         iodd_file_arg,
         auto_start_arg,
         scenario_arg,
+        launch_web_ui_arg,
+        web_ui_port_arg,
         ur_control_launch,
         ur_moveit_launch,
         delayed_app_nodes,
