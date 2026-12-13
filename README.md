@@ -19,9 +19,13 @@ See full details in [docs/system_architecture.md](docs/system_architecture.md).
 ```
 
 **Implemented ROS 2 Python nodes (`rclpy`):**
-1. `vision_publisher_node`: Simulated 3D object detector with scenario injection, confidence filtering, TF2 transformation, and RViz markers.
+1. `vision_publisher_node`: Simulated 3D object detector with scenario injection, confidence/quaternion/workspace filtering, TF2 camera-to-base transforms, and RViz markers.
+   - **Vision Data Flow:** Publishes raw camera-frame `vision_msgs/Detection3DArray` (`/vision/detections`, `camera_color_optical_frame`) -> transforms valid detections via `tf2_ros` into `base_link` -> filters `raw_valid`, finite/unit quaternions, `confidence >= confidence_threshold`, and workspace bounds -> publishes `/vision/candidate_pose`, `/vision/candidate_poses`, `/vision/detection_status`, and `/vision/markers`.
 2. `gripper_iodd_node`: Dynamic `defusedxml` IODD 1.1 parser, state machine, parameter permission store, and Mosquitto MQTT bridge.
-3. `pick_place_node`: 15-step pick-and-place state machine using TF2, MoveIt 2 IK/planning/collision checking, grip verification, and retry/safety aborts.
+3. `pick_place_node`: 15-step pick-and-place state machine using TF2, MoveIt 2 IK/planning/collision checking, grip verification, arbitrary-point/location retry, and safety aborts.
+
+**Container Architecture Note (`docker-compose.yml`):**
+- One-command startup (`docker compose up --build`) runs two coordinated services in a single Compose stack: `ur5e_mosquitto` (`eclipse-mosquitto:2`, `42.4 MB` healthchecked broker) and `ur5e_pick_place_app` (`sclazcam-ros2_app:latest`, `9.99 GB` running Gazebo, MoveIt 2, and all 3 ROS 2 nodes). Consolidating Mosquitto inside the ROS image is an avoidable risk to signal propagation and healthcheck orchestration, so Compose isolation is preserved with clean `Ctrl+C` (`SIGINT`) shutdown across both containers.
 
 ## 3. Technology Stack
 
@@ -40,6 +44,7 @@ sclazcam/
 ├── docker-compose.gui.yml          # Optional X11/WSLg GUI override (Gazebo GUI + RViz2)
 ├── docs/
 │   ├── dependency_compatibility_report.md
+│   ├── final_requirements_audit.md
 │   ├── live_simulation_verification_report.md
 │   ├── mqtt_protocol.md
 │   ├── system_architecture.md
@@ -98,7 +103,7 @@ All files added beyond a minimal 3-node Python scaffold are explicitly declared 
 | `urdf/ur5e_workcell.urdf.xacro` & `worlds/pick_place_workcell.sdf` | Genuine Gazebo UR5e simulation workcell adding `gripper_base_link`, `gripper_tcp` (`+0.14 m`), overhead `camera_color_optical_frame`, workbench, `place_zone`, and pickable/out-of-workspace objects. |
 | `config/*.yaml` & `config/iodd/README.md` | Externalized runtime parameters (`velocity_scaling=0.18`, `acceleration_scaling=0.15`, `confidence_threshold=0.70`, MQTT host/port) and placeholder directory for supplying `TwoGrip-TG200-IODD1.1.xml`. |
 | `launch/pick_place.launch.py` & `launch/vision.launch.py` | Full integrated launch (Gazebo + controllers + MoveIt 2 + all 3 nodes) and standalone vision launch with configurable CLI arguments. |
-| `test/test_*.py` | Automated core unit, live `rclpy` + Mosquitto ROS 2 integration, and URDF/SDF/YAML asset validation suites (30 tests total). |
+| `test/test_*.py` | Automated core unit, live `rclpy` + Mosquitto ROS 2 integration, and URDF/SDF/YAML asset validation suites (31 tests total). |
 | `docs/*.md`, `git_commit_history.txt`, `git_push_history.txt` | System architecture, ROS 2 Lyrical dependency compatibility report, MQTT protocol spec, testing/live verification reports, and exported Git submission history. |
 
 ## 5. Installation and Docker Setup
@@ -161,6 +166,13 @@ See [docs/mqtt_protocol.md](docs/mqtt_protocol.md) for full schemas.
   `{"index": 65, "subindex": 0, "value": 10, "request_id": "w-65"}` -> `{"ok": false, "reason": "Write rejected: parameter CycleCounter (65.0) is read-only", ...}`
 - **Command:** `{"command": "CLOSE", "command_id": "cmd-001"}`
 
+### 9A. Dynamic IODD Parameter Table (`synthetic_iodd_fixture.xml` Fallback Limits)
+
+| Parameter Name | Index | Subindex | Access Rights | Data Type | Default | Source Note |
+|---|---|---|---|---|---|---|
+| `GrippingForce` | `64` | `0` | `rw` | `UIntegerT` (`8-bit`, `[10, 100]` in fixture) | `50` | Parsed dynamically from `<VariableCollection>` (synthetic fallback when vendor XML absent) |
+| `CycleCounter` | `65` | `0` | `ro` | `UIntegerT` (`32-bit`) | `0` | Incremented on completed `CLOSE` strokes; writes rejected with `ok: false` |
+
 ## 10. Gripper State Machine
 
 `DISCONNECTED` ↔ `IDLE` → `OPENING` → `IDLE`
@@ -181,11 +193,11 @@ Any timeout / missing IODD (when `simulation_mode=false`) → `ERROR` (`RESET` r
 ## 13. Test Commands and Actual Results
 
 ```powershell
-# 1. Host unit tests (27/27 passed)
+# 1. Host unit tests (28/28 passed)
 $env:PYTHONPATH = "ros2_ws\src\ur5e_pick_place"
 python -m unittest ros2_ws/src/ur5e_pick_place/test/test_vision_core.py ros2_ws/src/ur5e_pick_place/test/test_iodd_parser.py ros2_ws/src/ur5e_pick_place/test/test_gripper_core.py ros2_ws/src/ur5e_pick_place/test/test_pick_place_core.py ros2_ws/src/ur5e_pick_place/test/test_workcell_assets.py -v
 
-# 2. Full ROS 2 + Mosquitto integration & unit suite inside Docker (30/30 passed)
+# 2. Full ROS 2 + Mosquitto integration & unit suite inside Docker (31/31 passed)
 docker compose run --rm ros2_app bash -c "colcon test --packages-select ur5e_pick_place --event-handlers console_direct+ && colcon test-result --verbose"
 
 # 3. Edge-case vision scenario checks (valid | low_confidence | invalid | out_of_workspace | all)
@@ -201,9 +213,18 @@ docker compose exec mosquitto mosquitto_pub -h localhost -p 1883 -t twogrip/para
 docker compose exec mosquitto mosquitto_pub -h localhost -p 1883 -t twogrip/param/write/request -m '{"index":65,"subindex":0,"value":99,"request_id":"w-65"}'
 ```
 
-Executed results are recorded in [docs/testing_report.md](docs/testing_report.md) and [docs/live_simulation_verification_report.md](docs/live_simulation_verification_report.md):
-- `colcon test`: **30/30 passed** (`0` errors, `0` failures, `0` skipped).
-- Live Gazebo + MoveIt 2 + Mosquitto verification: **2 consecutive pick-and-place cycles reached `COMPLETED`** (`elbow_joint` max tracking error `0.006448 rad` and `0.006078 rad`, `20/20` MoveIt trajectories succeeded, `0` `PATH_TOLERANCE_VIOLATED`), and the **failed-grasp scenario retried (`RETRY_GRASP`) and aborted safely (`ABORTED`) without lifting an empty gripper**.
+Executed results are recorded in [docs/testing_report.md](docs/testing_report.md), [docs/live_simulation_verification_report.md](docs/live_simulation_verification_report.md), and [docs/final_requirements_audit.md](docs/final_requirements_audit.md).
+
+**Expected Successful Execution Output:**
+```text
+[gripper_iodd_node] TwoGrip-TG200-IODD1.1.xml absent; loaded synthetic test fixture (.../synthetic_iodd_fixture.xml) as dynamic-IODD simulation fallback (NOT vendor hardware data).
+[pick_place_node] [STATE] HOME -> DETECTION -> VALIDATE_DETECTION -> TRANSFORM_CAMERA_TO_BASE -> CHECK_REACHABILITY -> MOVE_TO_PRE_GRASP -> MOVE_TO_GRASP -> CLOSE_GRIPPER -> VERIFY_GRIP -> LIFT_OBJECT -> MOVE_TO_PLACE -> OPEN_GRIPPER -> VERIFY_RELEASE -> RETREAT -> RETURN_HOME -> COMPLETED
+[joint_trajectory_controller] Goal reached, success!
+```
+
+**Verifying Clean `Ctrl+C` Shutdown:**
+1. Press `Ctrl+C` (`SIGINT`) in the terminal running `docker compose up`.
+2. Confirm `ur5e_pick_place_app` forwards `SIGINT` cleanly via `init: true` + `exec "$@"` (`LAUNCH_EXIT_CODE: 0`), `ur5e_mosquitto` stops cleanly, and `docker ps` shows no lingering ROS 2, Gazebo, or Mosquitto processes.
 
 ## 14. Known Limitations
 
