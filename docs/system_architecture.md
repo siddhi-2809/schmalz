@@ -8,11 +8,11 @@ The system implements a containerized, modular ROS 2 Lyrical Luth pick-and-place
 
 ```text
 +-----------------------------------------------------------------------------------+
-| Docker Compose Network                                                            |
+| Single Container: `ur5e_pick_place_app` (`sclazcam-ros2_app:latest`)                |
 |                                                                                   |
-|  +---------------------------+        MQTT (TCP :1883)        +----------------+  |
-|  |  eclipse-mosquitto:2      | <----------------------------> | gripper_iodd_  |  |
-|  |  Broker (ur5e_mosquitto)  |  twogrip/process_data/out      | node (rclpy)   |  |
+|  +---------------------------+    MQTT (127.0.0.1:1883)       +----------------+  |
+|  |  Mosquitto Broker (2.0.22)| <----------------------------> | gripper_iodd_  |  |
+|  |  Supervised by entrypoint |  twogrip/process_data/out      | node (rclpy)   |  |
 |  +---------------------------+  twogrip/process_data/in       |                |  |
 |                                 twogrip/param/read|write/*    | - iodd_parser  |  |
 |                                 twogrip/command, status       | - gripper_core |  |

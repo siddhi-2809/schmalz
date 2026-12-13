@@ -7,7 +7,7 @@
 | Container OS | Ubuntu 26.04 LTS (`Resolute Raccoon`) | Verified in Docker build | Tier-1 platform for ROS 2 Lyrical Luth. |
 | ROS 2 Distribution | ROS 2 Lyrical Luth (`lyrical`) | Verified in Docker build & `colcon test` | Base image: `osrf/ros:lyrical-desktop`. |
 | Gazebo Simulator | Gazebo Sim `10.7.0` (Jetty) | Verified live in container | Launched headless (`-s -r`) via `ur_simulation_gz`. |
-| MQTT Broker | Eclipse Mosquitto 2.x (`eclipse-mosquitto:2`) | Verified live in Docker Compose | Requires explicit `listener 1883` and `allow_anonymous true` in `mosquitto.conf`. |
+| MQTT Broker | Eclipse Mosquitto (`2.0.22`, apt package) | Verified live inside single container | Runs inside `ur5e_pick_place_app` on `127.0.0.1:1883` (`allow_anonymous true`, `persistence false`, `/tmp/mosquitto.log`). |
 
 ## 2. Core ROS 2 & Simulation Dependencies
 
@@ -32,5 +32,5 @@
 | `paho-mqtt` | `python3-paho-mqtt` (apt) | Mosquitto MQTT client in `gripper_iodd_node`. | Uses `paho-mqtt` 2.x `CallbackAPIVersion.VERSION2`; installed via `apt` to respect Ubuntu 26.04 PEP 668. |
 | `defusedxml` | `python3-defusedxml` (apt) | Secure XML parsing of IODD 1.1 files without DTD/XXE exposure. | Installed via `apt`. |
 | `pytest` | `python3-pytest` (apt) | `colcon test` / `pytest` runner. | **Critical finding:** Ubuntu 26.04 `setuptools` removed `tests_require`; `setup.py` must use `extras_require={'test': ['pytest']}` for `colcon test` to discover `pytest` tests. |
-| `mosquitto-clients` | `mosquitto-clients` (apt) | Healthchecks and MQTT CLI inspection. | Installed in `Dockerfile`. |
+| `mosquitto`, `mosquitto-clients` | Ubuntu apt | In-container MQTT broker + readiness/CLI tools. | Installed in `Dockerfile`; supervised in `entrypoint.sh` (`127.0.0.1:1883`). |
 | `xacro`, `robot_state_publisher` | Base / UR deps | Expands `ur5e_workcell.urdf.xacro` and publishes `/tf` + `/robot_description`. | Verified live. |

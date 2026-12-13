@@ -1,6 +1,6 @@
 # MQTT Protocol Specification — `gripper_iodd_node`
 
-Broker: Eclipse Mosquitto 2.x (`mosquitto:1883` inside Docker Compose, `localhost:1883` mapped to host).
+Broker: Eclipse Mosquitto 2.x running inside `ur5e_pick_place_app` (`127.0.0.1:1883` in-container, `localhost:1883` also mapped to host).
 
 ## Cyclic Process Data Topics
 

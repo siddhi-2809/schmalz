@@ -16,13 +16,13 @@ python -m unittest ros2_ws/src/ur5e_pick_place/test/test_vision_core.py ros2_ws/
 - `test_pick_place_core.py` (**5/5 passed**): `compute_tool0_pose` TCP + approach offset with `q=(-0.70710678, 0.70710678, 0, 0)`, pre/post-TF detection filtering, grip verification & retry-then-abort policy, configurable retry limits (`0`, `1`, `2`) at arbitrary pick/drop poses, MQTT broker disconnect safety stop.
 - `test_workcell_assets.py` (**4/4 passed**): Gazebo SDF world models (`workbench`, `place_zone`, `workpiece_01`, `workpiece_02`, `workpiece_out_of_ws`), URDF/Xacro frames (`gripper_base_link`, `gripper_tcp`, `camera_link`, `camera_color_optical_frame`), YAML param files, absence of fabricated `TwoGrip-TG200-IODD1.1.xml`.
 
-## 2. Docker ROS 2 `colcon test` Suite (Executed After Final Code Edit — `31/31` Passed)
+## 2. Docker ROS 2 `colcon test` Suite (Executed After Single-Container Conversion — `31/31` Passed)
 
-Command run inside `sclazcam-ros2_app:latest` (`task-940`) with live `ur5e_mosquitto`:
+Command run inside single container `sclazcam-ros2_app:latest` (`task-1021`) with supervised in-container Mosquitto (`127.0.0.1:1883`):
 ```bash
 docker compose run --rm -T ros2_app bash -lc "colcon test --packages-select ur5e_pick_place --event-handlers console_direct+ && colcon test-result --verbose"
 ```
-Result: **`31 passed in 77.05s` (`Summary: 31 tests, 0 errors, 0 failures, 0 skipped`)**:
+Result: **`31 passed in 74.76s` (`Summary: 31 tests, 0 errors, 0 failures, 0 skipped`)**:
 - `test_gripper_core.py` (7/7)
 - `test_gripper_node_ros.py` (1/1 — live Mosquitto + `rclpy` with synthetic IODD fixture, dynamic `process_data_out_hex`, `raw_hex` MQTT `ProcessDataIn` decoding, unknown/out-of-range rejections, and vendor-XML precedence checks)
 - `test_iodd_parser.py` (4/4)
@@ -41,7 +41,7 @@ Full logs and root-cause analysis are documented in [live_simulation_verificatio
 - **Cycle 3 (`/gripper/sim_object_present=false`)**: `RETRY_GRASP -> RETREAT -> ABORTED` (`LIFT_OBJECT` and `MOVE_TO_PLACE` never entered; `cycle_counter=4`, final gripper `IDLE`).
 - **MoveIt & controller summary**: `20/20` `"Solution was found and executed."`, `20/20` `"Goal reached, success!"`, `0` `PLACE_APPROACH` planning failures, `0` `PATH_TOLERANCE_VIOLATED`, and clean `SIGINT` exit (`0`).
 
-- **Live synthetic-fixture fallback & clean SIGINT verification (`task-945`)**: Confirmed full cycle reaches `COMPLETED`, empty-grasp triggers `RETRY_GRASP -> ABORTED` without `LIFT_OBJECT`, `iodd_loaded=True`, `iodd_source='synthetic_fixture'`, `mode='simulation_adapter'`, `12/12` `Goal reached, success!`, clean `SIGINT` exit (`0`), and `0` orphaned containers after `docker compose down`.
+- **Single-container live `docker compose up -d` verification (`task-1045`)**: Confirmed **1 container** (`ur5e_pick_place_app`), in-container `mosquitto` running (`127.0.0.1:1883`), localhost MQTT pub/sub working, all ROS 2 nodes active, Cycle 1 `COMPLETED`, Cycle 2 missed-grasp `RETRY_GRASP -> ABORTED` without `LIFT_OBJECT`, clean `SIGINT` exit (`CONTAINER_SIGINT_EXIT_CODE=0`), and failed-app exit test (`FAILED_APP_EXIT_CODE=42` in `task-1021`) terminating cleanly with `0` lingering containers.
 
 ## 4. Remaining Out-of-Scope / Unverified Item
 

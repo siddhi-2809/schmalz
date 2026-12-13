@@ -24,8 +24,9 @@ See full details in [docs/system_architecture.md](docs/system_architecture.md).
 2. `gripper_iodd_node`: Dynamic `defusedxml` IODD 1.1 parser, state machine, parameter permission store, and Mosquitto MQTT bridge.
 3. `pick_place_node`: 15-step pick-and-place state machine using TF2, MoveIt 2 IK/planning/collision checking, grip verification, arbitrary-point/location retry, and safety aborts.
 
-**Container Architecture Note (`docker-compose.yml`):**
-- One-command startup (`docker compose up --build`) runs two coordinated services in a single Compose stack: `ur5e_mosquitto` (`eclipse-mosquitto:2`, `42.4 MB` healthchecked broker) and `ur5e_pick_place_app` (`sclazcam-ros2_app:latest`, `9.99 GB` running Gazebo, MoveIt 2, and all 3 ROS 2 nodes). Consolidating Mosquitto inside the ROS image is an avoidable risk to signal propagation and healthcheck orchestration, so Compose isolation is preserved with clean `Ctrl+C` (`SIGINT`) shutdown across both containers.
+**Container Architecture (`docker-compose.yml`, Genuine Single Container):**
+- `docker compose up --build` builds and starts **one single container** (`ur5e_pick_place_app`, image `sclazcam-ros2_app:latest`, `10 GB`) containing Eclipse Mosquitto (`127.0.0.1:1883`), ROS 2 Lyrical Luth, Gazebo Sim 10.7.0 (Jetty), MoveIt 2, and all three `rclpy` nodes (`vision_publisher_node`, `gripper_iodd_node`, `pick_place_node`).
+- `docker/entrypoint.sh` starts `mosquitto -c /etc/mosquitto/mosquitto.conf`, polls `127.0.0.1:1883` via `mosquitto_pub` with a bounded timeout (`15 s`) for genuine broker readiness, sources ROS 2 Lyrical, launches the ROS application under `set -m` job control, and cleanly stops both the ROS/Gazebo/MoveIt process group and Mosquitto on `SIGINT`/`SIGTERM` or application exit (`exit "${APP_EXIT}"`).
 
 ## 3. Technology Stack
 
@@ -40,7 +41,7 @@ sclazcam/
 ├── docker/
 │   ├── Dockerfile
 │   └── entrypoint.sh
-├── docker-compose.yml              # Headless single-command stack (Mosquitto + ros2_app)
+├── docker-compose.yml              # Single-container headless stack (Mosquitto + ROS 2 + Gazebo + MoveIt 2)
 ├── docker-compose.gui.yml          # Optional X11/WSLg GUI override (Gazebo GUI + RViz2)
 ├── docs/
 │   ├── dependency_compatibility_report.md
@@ -92,9 +93,9 @@ All files added beyond a minimal 3-node Python scaffold are explicitly declared 
 
 | File | Why It Is Needed |
 |---|---|
-| `docker/Dockerfile` & `docker/entrypoint.sh` | Single-container ROS 2 Lyrical Luth + Gazebo Jetty + MoveIt 2 + UR5e environment with `--no-install-recommends` and `exec "$@"` signal forwarding for clean `Ctrl+C` (`SIGINT`/`SIGTERM`) shutdown. |
-| `docker-compose.yml` & `docker-compose.gui.yml` | One-command startup linking `eclipse-mosquitto:2` (healthchecked MQTT broker) and headless `ros2_app`, plus an optional X11/WSLg GUI override without bloating the default image. |
-| `mosquitto/config/mosquitto.conf` | Configures Mosquitto 2.x with `listener 1883` and `allow_anonymous true` (required because Mosquitto 2.x binds loopback-only by default and rejects cross-container ROS 2 traffic). |
+| `docker/Dockerfile` & `docker/entrypoint.sh` | Single-container ROS 2 Lyrical Luth + Gazebo Jetty + MoveIt 2 + UR5e + Mosquitto image with `--no-install-recommends`, broker readiness polling, `set -m` `SIGINT`/`SIGTERM` forwarding, and supervised teardown. |
+| `docker-compose.yml` & `docker-compose.gui.yml` | Single-service Compose deployment (`ros2_app` on `127.0.0.1:1883`), plus an optional X11/WSLg GUI override without bloating the default image. |
+| `mosquitto/config/mosquitto.conf` | Configures in-container Mosquitto 2.x (`listener 1883`, `allow_anonymous true`, `persistence false`, `/tmp/mosquitto.log`) so `127.0.0.1:1883` works cleanly without cluttering ROS stdout. |
 | `ur5e_pick_place/vision_core.py` | Pure-Python geometry, quaternion validation, confidence filtering, workspace bounds, and scenario definitions testable in milliseconds outside ROS/Gazebo. |
 | `ur5e_pick_place/iodd_parser.py` | Secure `defusedxml` IODD 1.1 parser that extracts `ProcessDataIn`/`ProcessDataOut` bit layouts and `VariableCollection` parameters dynamically with zero hardcoded offsets. |
 | `ur5e_pick_place/gripper_core.py` | Pure-Python gripper FSM (`IDLE`..`DISCONNECTED`), `GrippingForce`/`CycleCounter` permission checks, settling timer, conflict/duplicate rejection, and explicit `simulation_adapter`. |
@@ -117,13 +118,12 @@ All files added beyond a minimal 3-node Python scaffold are explicitly declared 
 ## 6. Build Commands
 
 ```powershell
-# Build both services (or ros2_app specifically)
+# Build the single-container application image
 docker compose build ros2_app
 ```
 
-Verified container image sizes:
-- `sclazcam-ros2_app:latest`: `9.99 GB` (`osrf/ros:lyrical-desktop` + Gazebo Jetty + MoveIt 2 + UR5e simulation packages)
-- `eclipse-mosquitto:2`: `42.4 MB`
+Verified container image size:
+- `sclazcam-ros2_app:latest`: `10 GB` (`osrf/ros:lyrical-desktop` + Mosquitto + Gazebo Jetty + MoveIt 2 + UR5e simulation packages)
 
 ## 7. Launch Commands
 
@@ -208,9 +208,9 @@ docker compose exec ros2_app ros2 topic pub --once /pick_place/trigger std_msgs/
 docker compose exec ros2_app ros2 topic pub --once /gripper/sim_object_present std_msgs/msg/Bool "{data: false}"
 docker compose exec ros2_app ros2 topic pub --once /pick_place/emergency_stop std_msgs/msg/Bool "{data: true}"
 
-# 5. Verify MQTT parameter permissions against live Mosquitto (index 64 rw accepted, index 65 ro rejected)
-docker compose exec mosquitto mosquitto_pub -h localhost -p 1883 -t twogrip/param/write/request -m '{"index":64,"subindex":0,"value":75,"request_id":"w-64"}'
-docker compose exec mosquitto mosquitto_pub -h localhost -p 1883 -t twogrip/param/write/request -m '{"index":65,"subindex":0,"value":99,"request_id":"w-65"}'
+# 5. Verify MQTT parameter permissions against in-container localhost Mosquitto (index 64 rw accepted, index 65 ro rejected)
+docker compose exec ros2_app mosquitto_pub -h 127.0.0.1 -p 1883 -t twogrip/param/write/request -m '{"index":64,"subindex":0,"value":75,"request_id":"w-64"}'
+docker compose exec ros2_app mosquitto_pub -h 127.0.0.1 -p 1883 -t twogrip/param/write/request -m '{"index":65,"subindex":0,"value":99,"request_id":"w-65"}'
 ```
 
 Executed results are recorded in [docs/testing_report.md](docs/testing_report.md), [docs/live_simulation_verification_report.md](docs/live_simulation_verification_report.md), and [docs/final_requirements_audit.md](docs/final_requirements_audit.md).
@@ -223,14 +223,14 @@ Executed results are recorded in [docs/testing_report.md](docs/testing_report.md
 ```
 
 **Verifying Clean `Ctrl+C` Shutdown:**
-1. Press `Ctrl+C` (`SIGINT`) in the terminal running `docker compose up`.
-2. Confirm `ur5e_pick_place_app` forwards `SIGINT` cleanly via `init: true` + `exec "$@"` (`LAUNCH_EXIT_CODE: 0`), `ur5e_mosquitto` stops cleanly, and `docker ps` shows no lingering ROS 2, Gazebo, or Mosquitto processes.
+1. Press `Ctrl+C` (`SIGINT`) in the terminal running `docker compose up` (or send `docker kill --signal=SIGINT ur5e_pick_place_app`).
+2. Confirm `docker/entrypoint.sh` forwards `SIGINT` to the ROS 2 / Gazebo / MoveIt 2 process group (`CONTAINER_SIGINT_EXIT_CODE=0`), stops the supervised `mosquitto` process, and `docker ps -a` / `docker compose down` leaves zero running or orphaned processes/containers.
 
 ## 14. Known Limitations
 
 - **Actual `TwoGrip-TG200-IODD1.1.xml` integration is PENDING**: the vendor IODD file has not been supplied in `ros2_ws/src/ur5e_pick_place/config/iodd/`, so actual vendor `ProcessDataOut`/`ProcessDataIn` bit offsets, parameter limits, and physical IO-Link hardware compatibility remain unverified. Dynamic XML parsing is currently verified only against `test/fixtures/synthetic_iodd_fixture.xml`.
 - **Simulated gripper adapter**: without a physical IO-Link master or TwoGrip hardware plugin, Gazebo runs with an explicit `simulation_adapter` geometry on `tool0` (`gripper_tcp` at `+0.14 m`) where part presence is controlled via `/gripper/sim_object_present` and `force_empty_grasp`.
-- **Docker image footprint**: `sclazcam-ros2_app:latest` is `9.99 GB` due to `osrf/ros:lyrical-desktop`, Gazebo Jetty, MoveIt 2, and UR5e simulation dependencies.
+- **Docker image footprint**: `sclazcam-ros2_app:latest` is `10 GB` due to `osrf/ros:lyrical-desktop`, Gazebo Jetty, MoveIt 2, UR5e simulation dependencies, and Mosquitto.
 
 ## 15. How to Supply the Real IODD XML
 
