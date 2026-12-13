@@ -8,7 +8,7 @@ services:
     stop_signal: SIGINT
     stop_grace_period: 20s
     ports:
-      - "1883:1883"
+      - "127.0.0.1:1883:1883"
     environment:
       - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-0}
       - MQTT_BROKER=127.0.0.1

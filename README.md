@@ -146,7 +146,7 @@ docker compose down
 
 ## 8. MQTT Topic Documentation
 
-See [docs/mqtt_protocol.md](docs/mqtt_protocol.md) for full schemas.
+See [docs/mqtt_protocol.md](docs/mqtt_protocol.md) for full schemas. Inside the container Mosquitto listens on port `1883` (`MQTT_BROKER=127.0.0.1`, `allow_anonymous true` for local lab telemetry), and `docker-compose.yml` binds host port exposure strictly to `127.0.0.1:1883:1883` (loopback only).
 
 | Topic | Direction | Purpose |
 |---|---|---|
