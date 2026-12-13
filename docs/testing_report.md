@@ -2,7 +2,7 @@
 
 This report records executed and observed verification results across host unit tests, Docker ROS 2 integration tests, and live Gazebo + MoveIt 2 + Mosquitto simulation.
 
-## 1. Host Unit Tests (`26` Unit Tests Passed)
+## 1. Host Unit Tests (`27` Unit Tests Passed)
 
 Command run in PowerShell on Windows host:
 ```powershell
@@ -12,19 +12,19 @@ python -m unittest ros2_ws/src/ur5e_pick_place/test/test_vision_core.py ros2_ws/
 
 - `test_vision_core.py` (**8/8 passed**): valid object, low-confidence, configurable threshold, invalid flag, NaN/zero/non-unit quaternion, out-of-workspace, missing TF, scenario catalog & best candidate.
 - `test_iodd_parser.py` (**4/4 passed**): dynamic parsing of synthetic IODD 1.1 fixture (`GrippingForce` index 64, `CycleCounter` index 65, `RecordT` subindices 70.1/70.2), dynamic `ProcessDataOut`/`ProcessDataIn` bit packing & unpacking, missing file error, invalid root/malformed XML rejection.
-- `test_gripper_core.py` (**6/6 passed**): strict mode refusal without IODD XML, `OPEN`/`CLOSE` settling & `GRIP_VERIFIED` + `CycleCounter`, empty grasp (`GripperClosed=1, PartGripped=0` -> `CLOSED`), parameter permission & range/type validation, conflicting/duplicate commands, MQTT disconnect & command timeout.
+- `test_gripper_core.py` (**7/7 passed**): strict mode refusal without IODD XML, `OPEN`/`CLOSE` settling & `GRIP_VERIFIED` + `CycleCounter`, empty grasp (`GripperClosed=1, PartGripped=0` -> `CLOSED`), parameter permission & range/type validation, dynamic `ProcessDataOut` hex packing & `raw_hex` `ProcessDataIn` unpacking, conflicting/duplicate commands, MQTT disconnect & command timeout.
 - `test_pick_place_core.py` (**4/4 passed**): `compute_tool0_pose` TCP + approach offset with `q=(-0.70710678, 0.70710678, 0, 0)`, pre/post-TF detection filtering, grip verification & retry-then-abort policy, MQTT broker disconnect safety stop.
 - `test_workcell_assets.py` (**4/4 passed**): Gazebo SDF world models (`workbench`, `place_zone`, `workpiece_01`, `workpiece_02`, `workpiece_out_of_ws`), URDF/Xacro frames (`gripper_base_link`, `gripper_tcp`, `camera_link`, `camera_color_optical_frame`), YAML param files, absence of fabricated `TwoGrip-TG200-IODD1.1.xml`.
 
-## 2. Docker ROS 2 `colcon test` Suite (Executed After Final Code Edit — `29/29` Passed)
+## 2. Docker ROS 2 `colcon test` Suite (Executed After Final Code Edit — `30/30` Passed)
 
-Command run inside `sclazcam-ros2_app:latest` (`task-738`) with live `ur5e_mosquitto`:
+Command run inside `sclazcam-ros2_app:latest` (`task-878`) with live `ur5e_mosquitto`:
 ```bash
 docker compose run --rm -T ros2_app bash -lc "colcon test --packages-select ur5e_pick_place --event-handlers console_direct+ ; colcon test-result --verbose"
 ```
-Result: **`29 passed in 71.33s` (`Summary: 29 tests, 0 errors, 0 failures, 0 skipped`)**:
-- `test_gripper_core.py` (6/6)
-- `test_gripper_node_ros.py` (1/1 — live Mosquitto + `rclpy` with synthetic IODD fixture)
+Result: **`30 passed in 72.76s` (`Summary: 30 tests, 0 errors, 0 failures, 0 skipped`)**:
+- `test_gripper_core.py` (7/7)
+- `test_gripper_node_ros.py` (1/1 — live Mosquitto + `rclpy` with synthetic IODD fixture, dynamic `process_data_out_hex` verification, and default-path fallback checks)
 - `test_iodd_parser.py` (4/4)
 - `test_pick_place_core.py` (4/4)
 - `test_pick_place_node_ros.py` (1/1 — nominal 15-step cycle, empty grasp retry success, persistent empty grasp abort without lift, low-confidence rejection, IK unreachable, motion failure, mid-motion emergency stop, broker disconnect)
@@ -40,6 +40,8 @@ Full logs and root-cause analysis are documented in [live_simulation_verificatio
 - **Cycle 2 (`START` trigger)**: `COMPLETED` identically after `self._core.reset()`; final gripper `IDLE` (`cycle_counter=2`); `elbow_joint` max tracking error during `MOVE_TO_PLACE` = `0.006078 rad` (`2044` samples).
 - **Cycle 3 (`/gripper/sim_object_present=false`)**: `RETRY_GRASP -> RETREAT -> ABORTED` (`LIFT_OBJECT` and `MOVE_TO_PLACE` never entered; `cycle_counter=4`, final gripper `IDLE`).
 - **MoveIt & controller summary**: `20/20` `"Solution was found and executed."`, `20/20` `"Goal reached, success!"`, `0` `PLACE_APPROACH` planning failures, `0` `PATH_TOLERANCE_VIOLATED`, and clean `SIGINT` exit (`0`).
+
+- **Live synthetic-fixture fallback verification (`task-883`)**: Confirmed full cycle reaches `COMPLETED` with `iodd_loaded=True`, `iodd_source='synthetic_fixture'`, `mode='simulation_adapter'`, and clean `SIGINT` exit (`0`).
 
 ## 4. Remaining Out-of-Scope / Unverified Item
 
