@@ -1,4 +1,23 @@
-﻿commit 1fa1a83e6b8643e95feca9c516cf599f2aeb3552
+﻿commit ff3c1c17a8e6f9d97234dbdbe14724b34950ad8d
+Author: siddhi <siddhishendge280@example.com>
+Date:   Sun Dec 13 18:14:04 2026 +0530
+
+    chore(security): restrict host MQTT port binding to 127.0.0.1
+
+ README.md          | 2 +-
+ docker-compose.yml | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+commit c75855d45ff7338c9bf5f758ba701251cbaf29e2
+Author: siddhi <siddhishendge280@example.com>
+Date:   Sun Dec 13 18:08:31 2026 +0530
+
+    docs: refresh git_commit_history.txt after single-container conversion
+
+ git_commit_history.txt | 40 +++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 39 insertions(+), 1 deletion(-)
+
+commit 1fa1a83e6b8643e95feca9c516cf599f2aeb3552
 Author: siddhi <siddhishendge280@example.com>
 Date:   Sun Dec 13 18:08:31 2026 +0530
 
