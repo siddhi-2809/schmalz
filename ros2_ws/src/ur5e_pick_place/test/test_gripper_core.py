@@ -137,6 +137,30 @@ class TestGripperCore(unittest.TestCase):
         self.assertEqual(core.state, GripperState.ERROR)
         self.assertIn('timeout', core.last_error.lower())
 
+    def test_dynamic_iodd_process_data_pack_and_raw_hex_unpack(self) -> None:
+        dev = parse_iodd_file(FIXTURE_PATH)
+        core = GripperControllerCore(
+            iodd_device=dev,
+            simulation_mode=True,
+            iodd_source='synthetic_fixture',
+        )
+        core.set_mqtt_connected(True)
+        self.assertTrue(core.iodd_loaded)
+        self.assertEqual(core.mode, 'simulation_adapter')
+        self.assertEqual(core.iodd_source, 'synthetic_fixture')
+
+        core.write_parameter(64, 0, 75)
+        core.handle_command('CLOSE', now_sec=0.0, command_id='pack-1')
+        pd_out = core.build_process_data_out(0.1)
+        self.assertEqual(pd_out['process_data_out_bits'], 16)
+        self.assertEqual(pd_out['process_data_out_hex'], '024b')
+
+        ok, msg = core.apply_external_process_data_in({'raw_hex': '034b'})
+        self.assertTrue(ok, msg)
+        self.assertEqual(core.state, GripperState.GRIP_VERIFIED)
+        self.assertEqual(core.gripper_closed, 1)
+        self.assertEqual(core.part_gripped, 1)
+
 
 if __name__ == '__main__':
     unittest.main()

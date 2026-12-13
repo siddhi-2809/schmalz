@@ -184,6 +184,16 @@ def test_gripper_iodd_node_mqtt_and_ros_integration():
             and mqtt_events['write_resp'].get('request_id') == 'w-65',
         )
         assert mqtt_events['write_resp']['ok'] is False
+        assert 'process_data_out_hex' in mqtt_events['pd_out']
+
+        # 6. Default IODD path resolution: simulation_mode uses synthetic fallback when real XML is absent
+        from ur5e_pick_place.gripper_iodd_node import _resolve_default_iodd_path
+        path_sim, src_sim = _resolve_default_iodd_path(True)
+        assert path_sim.endswith('synthetic_iodd_fixture.xml')
+        assert src_sim == 'synthetic_fixture'
+        path_strict, src_strict = _resolve_default_iodd_path(False)
+        assert path_strict.endswith('TwoGrip-TG200-IODD1.1.xml')
+        assert src_strict == 'none'
     finally:
         test_client.loop_stop()
         test_client.disconnect()

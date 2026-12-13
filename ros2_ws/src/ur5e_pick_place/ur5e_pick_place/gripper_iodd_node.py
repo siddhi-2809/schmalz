@@ -29,12 +29,51 @@ TOPIC_PARAM_WRITE_REQ = 'twogrip/param/write/request'
 TOPIC_PARAM_WRITE_RESP = 'twogrip/param/write/response'
 
 
-def _default_iodd_path() -> str:
+def _resolve_default_iodd_path(simulation_mode: bool) -> tuple[str, str]:
+    """Resolve vendor IODD XML or explicit synthetic simulation fallback when enabled."""
+    search_dirs: List[str] = []
     try:
         pkg_share = get_package_share_directory('ur5e_pick_place')
-        return os.path.join(pkg_share, 'config', 'iodd', 'TwoGrip-TG200-IODD1.1.xml')
+        search_dirs.append(os.path.join(pkg_share, 'config', 'iodd'))
     except Exception:
-        return ''
+        pkg_share = ''
+
+    src_iodd = '/ros2_ws/src/ur5e_pick_place/config/iodd'
+    if os.path.isdir(src_iodd) and src_iodd not in search_dirs:
+        search_dirs.insert(0, src_iodd)
+
+    for directory in search_dirs:
+        preferred = os.path.join(directory, 'TwoGrip-TG200-IODD1.1.xml')
+        if os.path.isfile(preferred):
+            return preferred, 'vendor_iodd'
+        if os.path.isdir(directory):
+            for fname in sorted(os.listdir(directory)):
+                if fname.lower().endswith('.xml'):
+                    return os.path.join(directory, fname), 'vendor_iodd'
+
+    if simulation_mode:
+        fixture_candidates = []
+        if pkg_share:
+            fixture_candidates.append(
+                os.path.join(pkg_share, 'config', 'iodd', 'fixtures', 'synthetic_iodd_fixture.xml')
+            )
+        fixture_candidates.append(
+            os.path.abspath(
+                os.path.join(
+                    os.path.dirname(__file__),
+                    '..',
+                    'test',
+                    'fixtures',
+                    'synthetic_iodd_fixture.xml',
+                )
+            )
+        )
+        for candidate in fixture_candidates:
+            if os.path.isfile(candidate):
+                return candidate, 'synthetic_fixture'
+
+    expected = os.path.join(search_dirs[0], 'TwoGrip-TG200-IODD1.1.xml') if search_dirs else ''
+    return expected, 'none'
 
 
 class GripperIODDNode(Node):
@@ -46,9 +85,6 @@ class GripperIODDNode(Node):
         self._shutting_down = False
         self._declare_parameters()
 
-        iodd_path = str(self.get_parameter('iodd_file').value).strip()
-        if not iodd_path:
-            iodd_path = _default_iodd_path()
         simulation_mode = bool(self.get_parameter('simulation_mode').value)
         settling_delay = float(self.get_parameter('settling_delay_sec').value)
         command_timeout = float(self.get_parameter('command_timeout_sec').value)
@@ -56,12 +92,19 @@ class GripperIODDNode(Node):
         if cyclic_rate <= 0.0:
             raise ValueError('cyclic_rate_hz must be > 0')
 
+        iodd_path = str(self.get_parameter('iodd_file').value).strip()
+        if iodd_path:
+            iodd_source = 'synthetic_fixture' if 'synthetic_iodd_fixture' in iodd_path else 'vendor_iodd'
+        else:
+            iodd_path, iodd_source = _resolve_default_iodd_path(simulation_mode)
+
         iodd_device, load_error = self._try_load_iodd(iodd_path)
         self._core = GripperControllerCore(
             iodd_device=iodd_device,
             simulation_mode=simulation_mode,
             settling_delay_sec=settling_delay,
             command_timeout_sec=command_timeout,
+            iodd_source=iodd_source if iodd_device is not None else 'none',
         )
         self._core.sim_part_present = bool(self.get_parameter('sim_part_present').value)
         self._core.force_empty_grasp = bool(self.get_parameter('force_empty_grasp').value)
@@ -76,6 +119,11 @@ class GripperIODDNode(Node):
                 self.get_logger().error(
                     f'{load_error} Hardware operation disabled (simulation_mode=False).'
                 )
+        elif iodd_source == 'synthetic_fixture':
+            self.get_logger().warning(
+                f'TwoGrip-TG200-IODD1.1.xml absent; loaded synthetic test fixture ({iodd_path}) '
+                'as dynamic-IODD simulation fallback (NOT vendor hardware data).'
+            )
         else:
             self.get_logger().info(
                 f'Loaded IODD XML for {iodd_device.device_name} '

@@ -48,6 +48,7 @@ class GripperControllerCore:
         simulation_mode: bool = False,
         settling_delay_sec: float = 0.4,
         command_timeout_sec: float = 3.0,
+        iodd_source: Optional[str] = None,
     ) -> None:
         self.iodd_device = iodd_device
         self.simulation_mode = simulation_mode
@@ -55,9 +56,13 @@ class GripperControllerCore:
         self.command_timeout_sec = float(command_timeout_sec)
 
         self.iodd_loaded = iodd_device is not None
-        self.mode = 'iodd' if self.iodd_loaded else (
-            'simulation_adapter' if simulation_mode else 'unconfigured'
-        )
+        self.iodd_source = iodd_source or ('vendor_iodd' if self.iodd_loaded else 'none')
+        if self.iodd_loaded and self.iodd_source != 'synthetic_fixture':
+            self.mode = 'iodd'
+        elif simulation_mode:
+            self.mode = 'simulation_adapter'
+        else:
+            self.mode = 'unconfigured'
 
         self.mqtt_connected = False
         self.state = (
@@ -374,9 +379,29 @@ class GripperControllerCore:
             self.state = GripperState.CLOSED
 
     def apply_external_process_data_in(self, payload: Dict[str, Any]) -> Tuple[bool, str]:
-        """Update gripper status from an external ProcessDataIn message."""
+        """Update gripper status from an external ProcessDataIn JSON or raw_hex message."""
         if not isinstance(payload, dict):
             return False, 'ProcessDataIn payload must be a JSON object'
+
+        if 'raw_hex' in payload:
+            if self.iodd_device is None or not self.iodd_device.process_data_in_fields:
+                return False, 'Cannot decode raw_hex: no IODD ProcessDataIn layout loaded'
+            try:
+                raw_bytes = bytes.fromhex(str(payload['raw_hex']).strip())
+                unpacked = self.iodd_device.unpack_process_data_in(raw_bytes)
+            except Exception as exc:
+                return False, f'Failed to decode raw_hex ProcessDataIn: {exc}'
+            mapped: Dict[str, Any] = dict(payload)
+            for fname, val in unpacked.items():
+                low = fname.lower()
+                if 'closed' in low and 'gripper_closed' not in mapped:
+                    mapped['gripper_closed'] = 1 if bool(val) else 0
+                elif ('gripped' in low or 'part' in low) and 'part_gripped' not in mapped:
+                    mapped['part_gripped'] = 1 if bool(val) else 0
+                elif 'fault' in low and 'fault' not in mapped:
+                    mapped['fault'] = 1 if bool(val) else 0
+            payload = mapped
+
         if 'gripper_closed' not in payload or 'part_gripped' not in payload:
             return False, 'ProcessDataIn payload missing gripper_closed or part_gripped'
 
@@ -409,7 +434,7 @@ class GripperControllerCore:
         return True, 'OK'
 
     def build_process_data_out(self, timestamp_sec: float) -> Dict[str, Any]:
-        """Build cyclic ProcessDataOut JSON payload."""
+        """Build cyclic ProcessDataOut JSON payload with dynamic IODD bit packing."""
         open_cmd = self.state == GripperState.OPENING or (
             self.state == GripperState.IDLE and self.gripper_closed == 0
         )
@@ -419,15 +444,35 @@ class GripperControllerCore:
             GripperState.GRIP_VERIFIED,
         )
         _, force_val, _ = self.read_parameter(64, 0)
-        return {
+        payload: Dict[str, Any] = {
             'command_id': self._active_command_id,
             'open_cmd': bool(open_cmd),
             'close_cmd': bool(close_cmd),
             'gripping_force': force_val,
             'iodd_loaded': self.iodd_loaded,
+            'iodd_source': self.iodd_source,
             'mode': self.mode,
             'timestamp': round(timestamp_sec, 4),
         }
+        if self.iodd_device is not None and self.iodd_device.process_data_out_fields:
+            field_vals: Dict[str, Any] = {}
+            for fdef in self.iodd_device.process_data_out_fields:
+                low = fdef.name.lower()
+                if fdef.data_type.type_name == 'BooleanT':
+                    if 'open' in low:
+                        field_vals[fdef.name] = bool(open_cmd)
+                    elif 'close' in low:
+                        field_vals[fdef.name] = bool(close_cmd)
+                elif fdef.data_type.type_name in ('UIntegerT', 'IntegerT') and 'force' in low:
+                    if isinstance(force_val, int):
+                        field_vals[fdef.name] = force_val
+            try:
+                packed = self.iodd_device.pack_process_data_out(field_vals)
+                payload['process_data_out_hex'] = packed.hex()
+                payload['process_data_out_bits'] = self.iodd_device.process_data_out_bits
+            except IODDValidationError:
+                pass
+        return payload
 
     def build_process_data_in(self, timestamp_sec: float) -> Dict[str, Any]:
         """Build cyclic ProcessDataIn JSON payload."""
@@ -442,6 +487,7 @@ class GripperControllerCore:
             'cycle_counter': cycle_val,
             'mqtt_connected': self.mqtt_connected,
             'iodd_loaded': self.iodd_loaded,
+            'iodd_source': self.iodd_source,
             'mode': self.mode,
             'last_error': self.last_error,
             'timestamp': round(timestamp_sec, 4),
